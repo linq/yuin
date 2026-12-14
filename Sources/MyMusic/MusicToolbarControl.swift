@@ -1,21 +1,34 @@
 import MusicCore
 import SwiftUI
 
-/// Shared target size for toolbar actions and menus in every music table.
+/// Shared borderless Lunar pill target for toolbar actions and menus in every music table.
 struct MusicToolbarLabel: View {
+  @Environment(\.colorScheme) private var colorScheme
   let symbol: String
   var title: String? = nil
   var disclosure = false
+  var onHero = false
+
   var body: some View {
-    HStack(spacing: 7) {
-      Image(systemName: symbol).font(.system(size: 13, weight: .medium))
-      if let title { Text(title).font(.system(size: 13)).lineLimit(1) }
-      if disclosure { Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)) }
+    let palette = LunarPalette.of(colorScheme)
+    HStack(spacing: 6) {
+      Image(systemName: symbol)
+        .font(.system(size: 12.5, weight: .semibold))
+      if let title {
+        Text(title)
+          .font(LunarTypography.body(12.5, weight: .semibold))
+          .lineLimit(1)
+      }
+      if disclosure {
+        Image(systemName: "chevron.down")
+          .font(.system(size: 9, weight: .bold))
+          .foregroundStyle(onHero ? Color.white.opacity(0.75) : palette.textTertiary)
+      }
     }
+    .foregroundStyle(onHero ? Color.white : palette.textPrimary)
     .padding(.horizontal, title == nil ? 0 : 12)
     .frame(minWidth: 34, minHeight: 34)
-    .background(.primary.opacity(0.05), in: Capsule())
-    .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+    .background(onHero ? Color.white.opacity(0.16) : palette.pillBackground, in: Capsule())
     .contentShape(Capsule())
   }
 }

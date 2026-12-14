@@ -20,7 +20,7 @@ struct QueueHeaderAnchor: NSViewRepresentable {
 final class QueueHeaderBackdrop: NSView {
   private static let context = CIContext(options: [.cacheIntermediates: false])
   private let materialView = NSHostingView(
-    rootView: Rectangle().fill(MusicSurface.navigationMaterial))
+    rootView: Color(nsColor: MusicSurface.content))
   private let imageView = NSImageView()
   private weak var table: NSTableView?
   private var sourceRect = NSRect.zero

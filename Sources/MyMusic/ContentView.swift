@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   @EnvironmentObject var model: AppModel
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var navigation = BrowserNavigationHistory()
@@ -16,6 +17,7 @@ struct ContentView: View {
   @State private var searchFocusRequest = 0
   @State private var backdrop = SidebarBackdropState()
   @State private var toolbarSource = NavigationToolbarSource()
+
   var body: some View {
     browser
       .background(
@@ -39,14 +41,14 @@ struct ContentView: View {
             let rect = geometry[anchor]
             PlayerArtwork(
               url: model.current?.artwork, size: rect.width,
-              radius: model.showNowPlaying ? 10 : 5
+              radius: model.showNowPlaying ? 16 : 7
             )
             .shadow(
-              color: .black.opacity(model.showNowPlaying ? 0.28 : 0.16),
-              radius: model.showNowPlaying ? 20 : 5, y: model.showNowPlaying ? 12 : 2
+              color: .black.opacity(model.showNowPlaying ? 0.30 : 0.16),
+              radius: model.showNowPlaying ? 20 : 6, y: model.showNowPlaying ? 10 : 2
             )
             .scaleEffect(
-              model.showNowPlaying && !(model.isPlaying || model.isLoadingAudio) ? 0.88 : 1
+              model.showNowPlaying && !(model.isPlaying || model.isLoadingAudio) ? 0.90 : 1
             )
             .animation(
               reduceMotion ? nil : .spring(response: 0.46, dampingFraction: 0.86),
@@ -77,8 +79,22 @@ struct ContentView: View {
   }
 
   private var browser: some View {
-    NavigationSplitView(columnVisibility: $columnVisibility) {
+    let palette = LunarPalette.of(colorScheme)
+    return NavigationSplitView(columnVisibility: $columnVisibility) {
       VStack(alignment: .leading, spacing: 0) {
+        HStack {
+          LunarWordmark(size: 16, alignment: .leading)
+          Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 6)
+        .padding(.bottom, 12)
+
+        Rectangle()
+          .fill(palette.hairline)
+          .frame(height: 1)
+          .padding(.horizontal, 16)
+
         List {
           Section {
             sidebarItem(L10n.text("搜索"), icon: "magnifyingglass", id: "search")
@@ -99,52 +115,77 @@ struct ContentView: View {
               listName = ""
               showNewList = true
             } label: {
-              Label(L10n.text("新建列表"), systemImage: "plus").font(.system(size: 15))
-            }.buttonStyle(.plain).foregroundStyle(.secondary)
-              .padding(.horizontal, 14).frame(height: 30, alignment: .leading)
-              .listRowSeparator(.hidden).listRowBackground(Color.clear)
+              HStack(spacing: 10) {
+                Image(systemName: "plus")
+                  .font(.system(size: 13, weight: .bold))
+                  .foregroundStyle(palette.accentGoldText)
+                  .frame(width: 20)
+                Text(L10n.text("新建列表"))
+                  .font(LunarTypography.body(13.5, weight: .medium))
+                  .foregroundStyle(palette.textSecondary)
+              }
+              .padding(.horizontal, 12)
+              .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
           } header: {
             sidebarHeader(L10n.text("我的列表"))
           }
-          Section { sidebarItem(L10n.text("音乐源"), icon: "waveform.path", id: "sources") }
-        }.listStyle(.plain).font(.system(size: 15))
-          .contentMargins(.horizontal, 0, for: .scrollContent)
-          .listRowSeparator(.hidden)
-          .onMoveCommand { direction in
-            let ids =
-              ["search", "playlists", "charts", "history", "downloads"]
-              + model.state.playlists.map { "list:\($0.id)" } + ["sources"]
-            guard let index = ids.firstIndex(of: section ?? "search") else { return }
-            if direction == .up { section = ids[max(0, index - 1)] }
-            if direction == .down { section = ids[min(ids.count - 1, index + 1)] }
+          Section {
+            sidebarItem(L10n.text("音乐源"), icon: "waveform.path", id: "sources")
+          } header: {
+            sidebarHeader(L10n.text("系统"))
           }
-          .scrollContentBackground(.hidden)
-          .padding(.top, 6)
-          .labelStyle(SidebarLabelStyle())
-          .environment(\.defaultMinListRowHeight, 24)
+        }
+        .listStyle(.plain)
+        .font(LunarTypography.body(14, weight: .medium))
+        .contentMargins(.horizontal, 0, for: .scrollContent)
+        .listRowSeparator(.hidden)
+        .onMoveCommand { direction in
+          let ids =
+            ["search", "playlists", "charts", "history", "downloads"]
+            + model.state.playlists.map { "list:\($0.id)" } + ["sources"]
+          guard let index = ids.firstIndex(of: section ?? "search") else { return }
+          if direction == .up { section = ids[max(0, index - 1)] }
+          if direction == .down { section = ids[min(ids.count - 1, index + 1)] }
+        }
+        .scrollContentBackground(.hidden)
+        .padding(.top, 6)
+        .environment(\.defaultMinListRowHeight, 26)
+
+        Rectangle()
+          .fill(palette.hairline)
+          .frame(height: 1)
+          .padding(.horizontal, 16)
+
         Button {
           section = "sources"
           model.showNowPlaying = false
         } label: {
-          HStack(spacing: 8) {
-            Circle().fill(model.sourceReady ? .green : .orange).frame(width: 6, height: 6)
-            Text(model.activeSource?.name ?? L10n.text("导入音乐源")).font(.system(size: 11)).lineLimit(
-              1)
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-          }.foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 12)
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-          .help(model.sourceReady ? L10n.text("音乐源已启用 · 点击管理") : L10n.text("音乐源未就绪 · 点击查看详情"))
-          .accessibilityLabel(model.sourceReady ? L10n.text("管理音乐源") : L10n.text("查看音乐源状态"))
-      }.frame(minWidth: 200, idealWidth: 200)
-        .navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 260)
-        .background(SidebarWidthAnchor())
-        .background {
-          SidebarArtworkBackdrop(state: backdrop).ignoresSafeArea(edges: .top)
+          LunarStatusPill(
+            dotColor: model.sourceReady ? palette.mint : palette.coral,
+            title: model.activeSource?.name ?? L10n.text("导入音乐源"),
+            trailingChevron: true
+          )
         }
-        .background(SidebarDividerCover(visible: !model.showNowPlaying))
-        .toolbar(removing: .sidebarToggle)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .help(model.sourceReady ? L10n.text("音乐源已启用 · 点击管理") : L10n.text("音乐源未就绪 · 点击查看详情"))
+        .accessibilityLabel(model.sourceReady ? L10n.text("管理音乐源") : L10n.text("查看音乐源状态"))
+      }
+      .frame(minWidth: 200, idealWidth: 200)
+      .navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 260)
+      .background(SidebarWidthAnchor())
+      .background {
+        SidebarArtworkBackdrop(state: backdrop).ignoresSafeArea(edges: .top)
+      }
+      .background(SidebarDividerCover(visible: !model.showNowPlaying))
+      .toolbar(removing: .sidebarToggle)
     } detail: {
       VStack(spacing: 0) {
         ZStack {
@@ -172,7 +213,9 @@ struct ContentView: View {
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       }
       .coordinateSpace(name: "musicDetail")
-      .background(Color(nsColor: MusicSurface.content))
+      .background {
+        LunarHorizonBackdrop().ignoresSafeArea()
+      }
       .overlay(alignment: .top) {
         // Scope toolbar blur to this column; a window-wide material would also
         // paint over the sidebar's continuous background behind the controls.
@@ -180,7 +223,6 @@ struct ContentView: View {
       }
       .environment(\.navigationToolbarSource, toolbarSource)
       .modifier(FloatingPlayerOverlay())
-
     }
     .background(WindowChrome())
     .modifier(HideWindowToolbarTitle())
@@ -197,38 +239,49 @@ struct ContentView: View {
       if !model.showNowPlaying { backdrop.submit($0) }
     }
     .toolbar {
-      ToolbarItem(placement: .navigation) {
-        Button {
-          columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
-        } label: {
-          Image(systemName: "sidebar.left")
-        }
-        .help(columnVisibility == .detailOnly ? L10n.text("显示侧栏") : L10n.text("隐藏侧栏"))
-        .accessibilityLabel(columnVisibility == .detailOnly ? L10n.text("显示侧栏") : L10n.text("隐藏侧栏"))
-        .keyboardShortcut("s", modifiers: [.command, .control])
-      }
       if !model.showNowPlaying {
         ToolbarItem(placement: .navigation) {
-          HStack(spacing: 12) {
+          Button {
+            columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
+          } label: {
+            Image(systemName: "sidebar.left")
+              .foregroundStyle(palette.textSecondary)
+          }
+          .help(columnVisibility == .detailOnly ? L10n.text("显示侧栏") : L10n.text("隐藏侧栏"))
+          .accessibilityLabel(columnVisibility == .detailOnly ? L10n.text("显示侧栏") : L10n.text("隐藏侧栏"))
+          .keyboardShortcut("s", modifiers: [.command, .control])
+        }
+        ToolbarItem(placement: .navigation) {
+          HStack(spacing: 10) {
             Button {
               navigation.back()
             } label: {
-              Image(systemName: "chevron.left").frame(width: 20, height: 28)
+              Image(systemName: "chevron.left")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(navigation.canGoBack ? palette.textPrimary : palette.textTertiary)
+                .frame(width: 24, height: 28)
             }.disabled(!navigation.canGoBack)
               .help(L10n.text("后退")).accessibilityLabel(L10n.text("后退"))
               .keyboardShortcut("[", modifiers: .command)
             Button {
               navigation.forward()
             } label: {
-              Image(systemName: "chevron.right").frame(width: 20, height: 28)
+              Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(navigation.canGoForward ? palette.textPrimary : palette.textTertiary)
+                .frame(width: 24, height: 28)
             }.disabled(!navigation.canGoForward)
               .help(L10n.text("前进")).accessibilityLabel(L10n.text("前进"))
               .keyboardShortcut("]", modifiers: .command)
-            Text(pageTitle).lineLimit(1).truncationMode(.tail).frame(
-              maxWidth: 240, alignment: .leading
-            ).font(.system(size: 13, weight: .semibold))
-              .foregroundStyle(.secondary)
-          }.fixedSize()
+            Text(pageTitle)
+              .lineLimit(1)
+              .truncationMode(.tail)
+              .frame(maxWidth: 240, alignment: .leading)
+              .font(LunarTypography.body(13.5, weight: .bold))
+              .foregroundStyle(palette.textPrimary)
+          }
+          .padding(.trailing, 8)
+          .fixedSize()
         }
       }
       if #available(macOS 26, *) {
@@ -236,7 +289,6 @@ struct ContentView: View {
       } else {
         ToolbarItem(placement: .automatic) { Spacer() }
       }
-
     }
     .inspector(
       isPresented: Binding(
@@ -249,7 +301,6 @@ struct ContentView: View {
         .background(QueueWidthMemory(active: model.showQueue && !model.showNowPlaying))
         .background(SidebarDividerCover(visible: !model.showNowPlaying, edge: .leading))
     }
-
     .alert(
       L10n.text("余音"),
       isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
@@ -267,37 +318,44 @@ struct ContentView: View {
       }
     }
   }
+
   private func sidebarHeader(_ title: String) -> some View {
-    Text(title).font(.system(size: 12, weight: .semibold))
-      .foregroundStyle(.secondary).padding(.leading, 8)
+    LunarEyebrow(text: title)
+      .padding(.leading, 12)
+      .padding(.top, 8)
+      .padding(.bottom, 2)
   }
 
   private func sidebarItem(_ title: String, icon: String, id: String) -> some View {
+    let palette = LunarPalette.of(colorScheme)
     let selected = section == id
     return Button {
       section = id
     } label: {
       Label(title, systemImage: icon)
-        .font(.system(size: 15))
-        .fontWeight(selected ? .semibold : .regular)
-        .foregroundStyle(.primary)
+        .labelStyle(SidebarLabelStyle(selected: selected))
+        .font(LunarTypography.body(14, weight: selected ? .bold : .medium))
+        .foregroundStyle(selected ? palette.textPrimary : palette.textSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14).frame(height: 32)
+        .padding(.horizontal, 12)
+        .frame(height: 34)
         .background(
-          selected ? Color(nsColor: MusicSurface.sidebarSelection) : .clear,
-          in: RoundedRectangle(cornerRadius: 8)
+          selected ? palette.pillBackground : .clear,
+          in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
-    .listRowInsets(EdgeInsets(top: 0, leading: 2, bottom: 0, trailing: 2))
-    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+    .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+    .listRowBackground(Color.clear)
+    .listRowSeparator(.hidden)
   }
 
   private var libraryPages: [String] {
     ["sources", "downloads", "history"] + model.state.playlists.map { "list:\($0.id)" }
   }
+
   private var pageTitle: String {
     if let activeCatalog { return activeCatalog.title }
     switch section {
@@ -308,6 +366,7 @@ struct ContentView: View {
       return model.state.playlists.first { "list:\($0.id)" == section }?.name ?? L10n.text("我的列表")
     }
   }
+
   @ViewBuilder private func libraryPage(_ page: String) -> some View {
     switch page {
     case "sources": SourcesView()
@@ -319,6 +378,7 @@ struct ContentView: View {
       }
     }
   }
+
   private var activeCatalog: CatalogView.Kind? {
     switch section {
     case nil, "search": return .search
@@ -328,35 +388,54 @@ struct ContentView: View {
     }
   }
 }
+
 struct Artwork: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   let url: String?
   var size: CGFloat = 48
-  var radius: CGFloat = 8
+  var radius: CGFloat = 10
+
   var body: some View {
+    let palette = LunarPalette.of(colorScheme)
     AsyncImage(url: URL(string: url ?? "")) { image in
       image.resizable().scaledToFill()
     } placeholder: {
       ZStack {
         LinearGradient(
-          colors: [Color.pink.opacity(0.18), Color.purple.opacity(0.16)], startPoint: .topLeading,
+          colors: palette.isDark
+            ? [LunarColors.rouge.opacity(0.45), LunarColors.mauveDeep.opacity(0.85)]
+            : [LunarColors.mauve.opacity(0.14), LunarColors.lunarYellow.opacity(0.24)],
+          startPoint: .topLeading,
           endPoint: .bottomTrailing)
-        Image(systemName: "music.note").font(.system(size: size * 0.32, weight: .medium))
-          .foregroundStyle(.pink.opacity(0.7))
+        Image(systemName: "music.note")
+          .font(.system(size: size * 0.32, weight: .semibold, design: .rounded))
+          .foregroundStyle(palette.accentGoldText.opacity(0.85))
       }
-    }.frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: radius))
-      .accessibilityHidden(true)
+    }
+    .frame(width: size, height: size)
+    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    .accessibilityHidden(true)
   }
 }
+
 struct PageTitle: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   let title: String
   let subtitle: String
   var body: some View {
+    let palette = LunarPalette.of(colorScheme)
     VStack(alignment: .leading, spacing: 3) {
-      Text(title).font(.system(size: 22, weight: .semibold)).lineLimit(2)
+      Text(title)
+        .font(LunarTypography.heroTitle(22))
+        .foregroundStyle(palette.textPrimary)
+        .lineLimit(2)
       if !subtitle.isEmpty {
-        Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+        Text(subtitle)
+          .font(LunarTypography.subtitle(11.5))
+          .foregroundStyle(palette.textSecondary)
+          .lineLimit(1)
       }
     }.frame(maxWidth: .infinity, alignment: .leading)
   }

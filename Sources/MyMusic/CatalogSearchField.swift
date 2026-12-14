@@ -27,7 +27,8 @@ struct CatalogSearchField: NSViewRepresentable {
     field.placeholderString = placeholder
     field.focusesOnAppear = focusesOnAppear
     field.setAccessibilityLabel(accessibilityName)
-    field.font = .systemFont(ofSize: 15)
+    field.font = .systemFont(ofSize: 14, weight: .medium)
+    field.textColor = LunarColors.dynamicTextPrimary
     field.controlSize = .large
     field.sendsWholeSearchString = true
     field.sendsSearchStringImmediately = false
@@ -40,13 +41,10 @@ struct CatalogSearchField: NSViewRepresentable {
   final class SearchCell: NSSearchFieldCell {
     override func draw(withFrame frame: NSRect, in controlView: NSView) {
       let shape = NSBezierPath(
-        roundedRect: frame.insetBy(dx: 0.5, dy: 0.5),
+        roundedRect: frame,
         xRadius: frame.height / 2, yRadius: frame.height / 2)
-      NSColor.controlBackgroundColor.withAlphaComponent(0.65).setFill()
+      LunarColors.dynamicPillBackground.setFill()
       shape.fill()
-      NSColor.separatorColor.withAlphaComponent(0.35).setStroke()
-      shape.lineWidth = 0.5
-      shape.stroke()
       super.draw(withFrame: frame, in: controlView)
     }
     override func drawFocusRingMask(withFrame frame: NSRect, in controlView: NSView) {

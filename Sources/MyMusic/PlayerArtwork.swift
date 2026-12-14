@@ -98,19 +98,22 @@ struct PlayerTrackMetadata: View {
   let track: Track?
   var large = false
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
+    let palette = LunarPalette.of(colorScheme)
     ZStack(alignment: .leading) {
       VStack(alignment: .leading, spacing: large ? 2 : 1) {
         Text(track?.title ?? L10n.text("尚未播放"))
-          .font(.system(size: large ? 17 : 13, weight: large ? .semibold : .medium))
+          .font(LunarTypography.body(large ? 18 : 13, weight: large ? .bold : .semibold))
+          .foregroundStyle(palette.textPrimary)
           .help(track?.title ?? "")
         Text(
           track.map { [$0.artist, $0.album].filter { !$0.isEmpty }.joined(separator: " — ") }
             ?? L10n.text("选择一首歌曲，开始聆听")
         )
-        .font(.system(size: large ? 15 : 11))
-        .foregroundStyle(.primary.opacity(large ? 0.65 : 0.72))
+        .font(LunarTypography.subtitle(large ? 14 : 11))
+        .foregroundStyle(palette.textSecondary)
       }.lineLimit(1).id(track?.id).transition(.opacity)
     }.frame(maxWidth: .infinity, alignment: .leading)
       .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: track?.id)

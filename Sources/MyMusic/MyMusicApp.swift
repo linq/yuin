@@ -4,6 +4,14 @@ import SwiftUI
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
   weak var model: AppModel?
+  let menuBar = MenuBarPlayerController()
+
+  func attach(model: AppModel, openMainWindow: @escaping () -> Void) {
+    self.model = model
+    MiniPlayerController.shared.configure(openMainWindow: openMainWindow)
+    menuBar.install(model: model)
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.setActivationPolicy(.regular)
     // Development builds can reuse a bundle path while Icon Services keeps the
@@ -15,19 +23,31 @@ import SwiftUI
     }
     NSApp.activate(ignoringOtherApps: true)
   }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    MiniPlayerController.shared.focusMainWindow()
+    return true
+  }
+
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    menuBar.uninstall()
+    MiniPlayerController.shared.close()
     model?.shutdown()
     return .terminateNow
   }
+
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
+
 @main struct MyMusicApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+  @Environment(\.openWindow) private var openWindow
   @StateObject private var model = AppModel()
   @AppStorage(MusicLanguage.preferenceKey) private var language: MusicLanguage = .system
   @AppStorage("appearanceMode") private var appearance: MusicAppearance = .system
+
   var body: some Scene {
-    WindowGroup(L10n.text("余音")) {
+    WindowGroup(L10n.text("余音"), id: "main") {
       ContentView().environment(\.locale, language.locale).environmentObject(model).tint(
         MusicAccent.color
       )
@@ -35,7 +55,7 @@ import SwiftUI
         minWidth: 760, minHeight: 460
       )
       .onAppear {
-        delegate.model = model
+        delegate.attach(model: model, openMainWindow: { openWindow(id: "main") })
         appearance.apply()
       }
       .onChange(of: appearance) { _, mode in mode.apply() }
@@ -85,6 +105,10 @@ import SwiftUI
           .leftArrow, modifiers: [.command])
         Button(L10n.text("待播队列")) { model.showQueue.toggle() }.keyboardShortcut(
           "u", modifiers: [.command])
+        Divider()
+        Button(L10n.text("迷你播放器")) {
+          MiniPlayerController.shared.toggle(model: model)
+        }.keyboardShortcut("m", modifiers: [.command, .shift])
       }
     }
     Settings {

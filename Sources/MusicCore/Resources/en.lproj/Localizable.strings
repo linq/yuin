@@ -324,3 +324,15 @@
 "回到接下来播放" = "Back to Up Next";
 "后退" = "Back";
 "前进" = "Forward";
+"系统" = "System";
+"可用音乐源" = "Available Sources";
+"余音音频引擎" = "Yuin Audio Engine";
+"迷你播放器" = "Mini Player";
+"隐藏迷你播放器" = "Hide Mini Player";
+"迷你窗" = "Mini";
+"主窗口" = "Main";
+"回到主窗口" = "Show Main Window";
+"始终置顶" = "Keep on Top";
+"取消始终置顶" = "Unpin from Top";
+"退出" = "Quit";
+"退出余音" = "Quit Yuin";

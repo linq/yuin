@@ -9,6 +9,7 @@ enum CollectionAction: Equatable {
 
 struct CatalogView: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   enum Kind: String, CaseIterable {
     case search, playlists, charts
     var title: String {
@@ -129,13 +130,21 @@ struct CatalogView: View {
         }
         if let collection, detailHeaderCollapsed {
           ToolbarItem(id: "collapsed-collection", placement: .principal) {
+            let palette = LunarPalette.of(colorScheme)
             HStack(spacing: 8) {
-              Artwork(url: collection.artwork, size: 26, radius: 4)
-              Text(collection.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+              Artwork(url: collection.artwork, size: 26, radius: 6)
+              Text(collection.title)
+                .font(LunarTypography.body(13, weight: .bold))
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(1)
               Button {
                 fullCollection(collection, action: .play)
               } label: {
-                MusicToolbarLabel(symbol: "play.fill")
+                Image(systemName: "play.fill")
+                  .font(.system(size: 11, weight: .bold))
+                  .foregroundStyle(palette.inkOnGold)
+                  .frame(width: 26, height: 26)
+                  .background(LunarColors.lunarYellow, in: Circle())
               }.buttonStyle(.plain).disabled(actionBusy || tracks.isEmpty)
                 .accessibilityLabel(L10n.text("播放"))
             }.frame(maxWidth: max(80, min(260, availableWidth - 600)))
@@ -210,14 +219,15 @@ struct CatalogView: View {
       ScrollView {
         VStack(spacing: 20) {
           if !submitted.isEmpty {
+            let palette = LunarPalette.of(colorScheme)
             HStack {
               Text(L10n.text("“\(submitted)”的歌单 · \(collections.count) / \(collectionTotal)"))
-                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .font(LunarTypography.subtitle(12)).foregroundStyle(palette.textSecondary)
               Spacer()
               Button(L10n.text("返回推荐歌单")) {
                 query = ""
                 search()
-              }.buttonStyle(.plain)
+              }.buttonStyle(LunarPillButtonStyle(role: .neutral, height: 26, horizontalPadding: 11, fontSize: 11.5))
             }.padding(.horizontal, 32)
           }
           if let browseError { errorView(browseError) }
@@ -329,57 +339,81 @@ struct CatalogView: View {
       availableWidth < 560
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
       : AnyLayout(HStackLayout(alignment: .center, spacing: 24))
-    return layout {
-      Artwork(url: item.artwork, size: artworkSize, radius: 9)
-        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-      VStack(alignment: .leading, spacing: 10) {
-        Text(item.title).font(.system(size: 23, weight: .bold)).lineLimit(2).help(item.title)
-        Text(item.subtitle.isEmpty ? item.platform.name : item.subtitle)
-          .font(.system(size: 14)).foregroundStyle(MusicAccent.color).lineLimit(1)
-        Text(total > 0 ? L10n.text("\(total) 首歌曲 · \(item.platform.name)") : item.platform.name)
-          .font(.system(size: 12)).foregroundStyle(.secondary)
-        HStack(spacing: 10) {
-          Button {
-            fullCollection(item, action: .play)
-          } label: {
-            Label(L10n.text("播放"), systemImage: "play.fill")
-          }.buttonStyle(MusicCollectionActionStyle(prominent: true))
-          Button {
-            fullCollection(item, action: .shuffle)
-          } label: {
-            Label(L10n.text("随机播放"), systemImage: "shuffle")
-          }.buttonStyle(MusicCollectionActionStyle())
-          Menu {
-            Button(L10n.text("下一首播放")) { fullCollection(item, action: .playNext) }
-            Button(L10n.text("添加到队尾")) { fullCollection(item, action: .enqueue) }
-            Divider()
-            Button(saved ? L10n.text("已添加到我的列表") : L10n.text("添加到我的列表")) {
-              fullCollection(item, action: .save)
-            }.disabled(saved)
-            Menu(L10n.text("添加到已有列表")) {
-              ForEach(model.state.playlists) { list in
-                Button(list.name) { fullCollection(item, action: .add(list.id)) }
-              }
-            }.disabled(model.state.playlists.isEmpty)
-            Button(L10n.text("下载整张列表…")) { fullCollection(item, action: .download) }
-          } label: {
-            MusicToolbarLabel(symbol: saved ? "checkmark.circle" : "ellipsis")
-          }
-          .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(MusicAccent.color)
-          .help(
-            saved ? L10n.text("已添加 · 更多操作") : L10n.text("歌单操作")
-          )
-          .accessibilityLabel(saved ? L10n.text("已添加 · 歌单操作") : L10n.text("歌单操作"))
-        }.controlSize(.regular).disabled(actionBusy || (tracks.isEmpty && busy))
-        if actionBusy {
+    return LunarHeroCard(cornerRadius: 22, padding: 20) {
+      layout {
+        Artwork(url: item.artwork, size: min(artworkSize, 168), radius: 14)
+          .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+        VStack(alignment: .leading, spacing: 9) {
+          LunarEyebrow(
+            text: item.isChart ? L10n.text("排行榜") : L10n.text("歌单"),
+            onHero: true)
+          Text(item.title)
+            .font(LunarTypography.heroTitle(22))
+            .foregroundStyle(.white)
+            .lineLimit(2)
+            .help(item.title)
           HStack(spacing: 8) {
-            ProgressView().controlSize(.mini)
-            Text(L10n.text("正在准备完整歌单…")).font(.caption).foregroundStyle(.secondary)
-            Button(L10n.text("取消"), action: cancelAction).buttonStyle(.plain).font(.caption)
+            Text(item.subtitle.isEmpty ? item.platform.name : item.subtitle)
+              .font(LunarTypography.body(13, weight: .bold))
+              .foregroundStyle(LunarColors.lunarYellow)
+              .lineLimit(1)
+            if total > 0 {
+              Text(L10n.text("\(total) 首歌曲"))
+                .font(LunarTypography.subtitle(11.5).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.82))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .background(Color.white.opacity(0.14), in: Capsule())
+            }
           }
-        }
-      }.frame(maxWidth: .infinity, alignment: .leading)
-    }.padding(.horizontal, inset).padding(.bottom, 8)
+          HStack(spacing: 10) {
+            Button {
+              fullCollection(item, action: .play)
+            } label: {
+              Label(L10n.text("播放"), systemImage: "play.fill")
+            }.buttonStyle(MusicCollectionActionStyle(prominent: true, onHero: true))
+            Button {
+              fullCollection(item, action: .shuffle)
+            } label: {
+              Label(L10n.text("随机播放"), systemImage: "shuffle")
+            }.buttonStyle(MusicCollectionActionStyle(onHero: true))
+            Menu {
+              Button(L10n.text("下一首播放")) { fullCollection(item, action: .playNext) }
+              Button(L10n.text("添加到队尾")) { fullCollection(item, action: .enqueue) }
+              Divider()
+              Button(saved ? L10n.text("已添加到我的列表") : L10n.text("添加到我的列表")) {
+                fullCollection(item, action: .save)
+              }.disabled(saved)
+              Menu(L10n.text("添加到已有列表")) {
+                ForEach(model.state.playlists) { list in
+                  Button(list.name) { fullCollection(item, action: .add(list.id)) }
+                }
+              }.disabled(model.state.playlists.isEmpty)
+              Button(L10n.text("下载整张列表…")) { fullCollection(item, action: .download) }
+            } label: {
+              MusicToolbarLabel(symbol: saved ? "checkmark.circle" : "ellipsis", onHero: true)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(.white)
+            .help(
+              saved ? L10n.text("已添加 · 更多操作") : L10n.text("歌单操作")
+            )
+            .accessibilityLabel(saved ? L10n.text("已添加 · 歌单操作") : L10n.text("歌单操作"))
+          }.controlSize(.regular).disabled(actionBusy || (tracks.isEmpty && busy))
+            .padding(.top, 2)
+          if actionBusy {
+            HStack(spacing: 8) {
+              ProgressView().controlSize(.mini).tint(.white)
+              Text(L10n.text("正在准备完整歌单…")).font(LunarTypography.subtitle(11.5))
+                .foregroundStyle(.white.opacity(0.75))
+              Button(L10n.text("取消"), action: cancelAction)
+                .buttonStyle(LunarPillButtonStyle(role: .frosted, height: 22, horizontalPadding: 9, fontSize: 11))
+            }
+          }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+    .padding(.horizontal, inset)
+    .padding(.bottom, 8)
   }
 
   @ViewBuilder private func trackResults(artworkSize: CGFloat) -> some View {
@@ -430,13 +464,29 @@ struct CatalogView: View {
   }
 
   private func errorView(_ message: String) -> some View {
-    VStack(spacing: 8) {
-      Label(L10n.text("暂时无法载入"), systemImage: "wifi.exclamationmark").font(.headline)
-      Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+    let palette = LunarPalette.of(colorScheme)
+    return VStack(spacing: 10) {
+      Label(L10n.text("暂时无法载入"), systemImage: "wifi.exclamationmark")
+        .font(LunarTypography.body(14, weight: .bold))
+        .foregroundStyle(palette.textPrimary)
+      Text(message)
+        .font(LunarTypography.subtitle(12))
+        .foregroundStyle(palette.textSecondary)
+        .multilineTextAlignment(.center)
       Button(L10n.text("重试")) { load(reset: page == 1) }
-    }.frame(maxWidth: .infinity).padding(16)
-      .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
-      .padding(.horizontal, 32)
+        .buttonStyle(LunarPillButtonStyle(role: .coral, height: 28, horizontalPadding: 14, fontSize: 12))
+    }
+    .frame(maxWidth: .infinity)
+    .padding(18)
+    .background(
+      palette.coral.opacity(palette.isDark ? 0.13 : 0.08),
+      in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .strokeBorder(palette.coral.opacity(0.28), lineWidth: 1)
+    )
+    .padding(.horizontal, 32)
   }
 
   private func open(_ item: MusicCollection) {
@@ -647,6 +697,7 @@ private struct CatalogScrollEdge: ViewModifier {
 
 struct CollectionCard: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   let collection: MusicCollection
   let saved: Bool
   let lists: [LocalPlaylist]
@@ -662,15 +713,18 @@ struct CollectionCard: View {
   private var revealsControls: Bool { hovered || focus != nil || busy }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    let palette = LunarPalette.of(colorScheme)
+    return VStack(alignment: .leading, spacing: 8) {
       ZStack(alignment: .bottom) {
         Button(action: open) {
           GeometryReader { geometry in
             ZStack(alignment: .topLeading) {
-              Artwork(url: collection.artwork, size: geometry.size.width, radius: 8)
+              Artwork(url: collection.artwork, size: geometry.size.width, radius: 12)
               if collection.isChart && (collection.artwork ?? "").isEmpty {
-                Text(collection.title).font(.system(size: 22, weight: .semibold))
-                  .foregroundStyle(MusicAccent.color).padding(14)
+                Text(collection.title)
+                  .font(LunarTypography.heroTitle(20))
+                  .foregroundStyle(palette.accentGoldText)
+                  .padding(14)
               }
             }
           }.aspectRatio(1, contentMode: .fit)
@@ -680,26 +734,32 @@ struct CollectionCard: View {
             if !actionsDisabled { perform(.play) }
           }
         LinearGradient(
-          colors: [.clear, .black.opacity(0.48)], startPoint: .center, endPoint: .bottom
+          colors: [.clear, LunarColors.blackMauve.opacity(0.68)],
+          startPoint: .center, endPoint: .bottom
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .opacity(revealsControls ? 1 : 0).allowsHitTesting(false)
         HStack {
           if busy {
             Button(action: cancel) {
               ZStack {
-                ProgressView().controlSize(.small)
-                Image(systemName: "xmark").font(.system(size: 8))
+                ProgressView().controlSize(.small).tint(palette.inkOnGold)
+                Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+                  .foregroundStyle(palette.inkOnGold)
               }
-              .frame(width: 32, height: 32).background(.regularMaterial, in: Circle())
+              .frame(width: 34, height: 34)
+              .background(LunarColors.lunarYellow, in: Circle())
             }.buttonStyle(.plain).help(L10n.text("取消准备歌单")).accessibilityLabel(
               L10n.text("取消准备\(collection.title)"))
           } else {
             Button {
               perform(.play)
             } label: {
-              Image(systemName: "play.fill").font(.system(size: 15, weight: .semibold))
-                .frame(width: 32, height: 32).background(.regularMaterial, in: Circle())
+              Image(systemName: "play.fill")
+                .font(.system(size: 13.5, weight: .bold))
+                .foregroundStyle(palette.inkOnGold)
+                .frame(width: 34, height: 34)
+                .background(LunarColors.lunarYellow, in: Circle())
             }.buttonStyle(.plain).focused($focus, equals: .play).disabled(actionsDisabled)
               .help(L10n.text("播放\(collection.title)")).accessibilityLabel(
                 L10n.text("播放\(collection.title)"))
@@ -708,29 +768,42 @@ struct CollectionCard: View {
           Menu {
             menu
           } label: {
-            Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold))
-              .frame(width: 30, height: 30).background(.regularMaterial, in: Circle())
+            Image(systemName: "ellipsis")
+              .font(.system(size: 15, weight: .bold))
+              .foregroundStyle(.white)
+              .frame(width: 30, height: 30)
+              .background(LunarColors.blackMauve.opacity(0.65), in: Circle())
           }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .focused($focus, equals: .more).tint(.primary)
+            .focused($focus, equals: .more).tint(.white)
             .accessibilityLabel(L10n.text("\(collection.title)的操作")).help(L10n.text("歌单操作"))
         }.padding(12).opacity(revealsControls ? 1 : 0).allowsHitTesting(revealsControls)
       }.aspectRatio(1, contentMode: .fit)
         .overlay {
-          RoundedRectangle(cornerRadius: 8).strokeBorder(
-            MusicAccent.color.opacity(keyboardSelected || focus != nil ? 1 : 0), lineWidth: 3
-          )
-          .allowsHitTesting(false)
+          RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(
+              keyboardSelected || focus != nil
+                ? palette.accentGold : palette.hairline,
+              lineWidth: keyboardSelected || focus != nil ? 2.5 : 1
+            )
+            .allowsHitTesting(false)
         }
       Button(action: open) {
         VStack(alignment: .leading, spacing: 3) {
           HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(collection.title).font(.system(size: 13)).lineLimit(2)
+            Text(collection.title)
+              .font(LunarTypography.body(13, weight: .semibold))
+              .foregroundStyle(palette.textPrimary)
+              .lineLimit(2)
             if saved {
-              Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
+              Image(systemName: "checkmark.circle.fill")
+                .font(.caption)
+                .foregroundStyle(palette.mint)
             }
           }
           Text(collection.subtitle.isEmpty ? collection.platform.name : collection.subtitle)
-            .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+            .font(LunarTypography.subtitle(11.5))
+            .foregroundStyle(palette.textSecondary)
+            .lineLimit(1)
         }.frame(maxWidth: .infinity, alignment: .leading)
       }.buttonStyle(.plain)
     }.contentShape(Rectangle()).help(collection.title)

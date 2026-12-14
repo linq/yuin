@@ -4,6 +4,7 @@ import SwiftUI
 
 struct CompactSeekSlider: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   var position: Double
   var duration: Double
   var enabled: Bool
@@ -18,13 +19,14 @@ struct CompactSeekSlider: View {
       )
       .overlay(alignment: .topLeading) {
         if let preview, enabled {
+          let palette = LunarPalette.of(colorScheme)
           Text(Track.time(preview.seconds))
-            .font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
-            .frame(width: 60, height: 24)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.primary.opacity(0.1)))
-            .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
-            .offset(x: min(max(0, preview.x - 30), max(0, geometry.size.width - 60)), y: -28)
+            .font(.system(size: 10.5, weight: .bold, design: .rounded).monospacedDigit())
+            .foregroundStyle(palette.inkOnGold)
+            .frame(width: 56, height: 22)
+            .background(LunarColors.lunarYellow, in: Capsule())
+            .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
+            .offset(x: min(max(0, preview.x - 28), max(0, geometry.size.width - 56)), y: -26)
             .allowsHitTesting(false).accessibilityHidden(true)
         }
       }
@@ -40,6 +42,7 @@ private struct SeekPreview {
 /// A thin track with native slider tracking, keyboard controls and accessibility.
 private struct NativeSeekSlider: NSViewRepresentable {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   var position: Double
   var duration: Double
   var enabled: Bool
@@ -158,28 +161,31 @@ private final class ThinSeekSliderCell: NSSliderCell {
   private func thinTrack(in rect: NSRect, flipped: Bool) -> NSRect {
     let knob = knobRect(flipped: flipped)
     return NSRect(
-      x: rect.minX + knob.width / 2, y: rect.midY - 1,
-      width: max(0, rect.width - knob.width), height: 2)
+      x: rect.minX + knob.width / 2, y: rect.midY - 2,
+      width: max(0, rect.width - knob.width), height: 4)
   }
 
   override func drawBar(inside rect: NSRect, flipped: Bool) {
     let knob = knobRect(flipped: flipped)
     let track = thinTrack(in: rect, flipped: flipped)
-    NSColor.labelColor.withAlphaComponent(isEnabled ? 0.16 : 0.08).setFill()
-    NSBezierPath(roundedRect: track, xRadius: 1, yRadius: 1).fill()
+    let trackColor = isEnabled
+      ? LunarColors.dynamicMeterTrack
+      : LunarColors.dynamicMeterTrack.withAlphaComponent(0.05)
+    trackColor.setFill()
+    NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
     let progress = NSRect(
       x: track.minX, y: track.minY,
       width: min(track.width, max(0, knob.midX - track.minX)), height: track.height)
-    NSColor.secondaryLabelColor.setFill()
-    NSBezierPath(roundedRect: progress, xRadius: 1, yRadius: 1).fill()
+    LunarColors.dynamicMeterFill.setFill()
+    NSBezierPath(roundedRect: progress, xRadius: 2, yRadius: 2).fill()
   }
 
   override func drawKnob(_ knobRect: NSRect) {
     guard let slider = controlView as? HoverSeekSlider,
       isEnabled && (slider.isHovered || slider.isDragging)
     else { return }
-    NSColor.labelColor.setFill()
-    NSBezierPath(ovalIn: NSRect(x: knobRect.midX - 3, y: knobRect.midY - 3, width: 6, height: 6))
+    LunarColors.dynamicAccent.setFill()
+    NSBezierPath(ovalIn: NSRect(x: knobRect.midX - 4, y: knobRect.midY - 4, width: 8, height: 8))
       .fill()
   }
 }

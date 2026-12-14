@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TracksView: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.musicPageIsActive) private var isActive
   @EnvironmentObject var model: AppModel
   let tracks: [Track]
@@ -34,48 +35,63 @@ struct TracksView: View {
     let displayedTracks = visibleTracks
     let rankByID = ranked ? ranks : [:]
     let currentID = model.current?.id
+    let palette = LunarPalette.of(colorScheme)
     return VStack(spacing: 0) {
       Table(displayedTracks, selection: $selection) {
         TableColumn(L10n.text("歌曲")) { track in
           HStack(spacing: 8) {
             if ranked {
-              Text("\(rankByID[track.id] ?? 0)").font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
+              Text("\(rankByID[track.id] ?? 0)")
+                .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(selection.contains(track.id) ? Color.white.opacity(0.85) : palette.textTertiary)
+                .frame(width: 24, alignment: .trailing)
             }
             ZStack {
-              Artwork(url: track.artwork, size: density.artworkSize, radius: 3)
+              Artwork(url: track.artwork, size: density.artworkSize, radius: 5)
               if currentID == track.id {
-                RoundedRectangle(cornerRadius: 4).fill(.black.opacity(0.65))
-                PlaybackStateIcon(isLoading: model.isLoadingAudio, isPlaying: model.isPlaying)
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                  .fill(LunarColors.blackMauve.opacity(0.72))
+                PlaybackStateIcon(isLoading: model.isLoadingAudio, isPlaying: model.isPlaying, onDarkSurface: true)
               }
             }.frame(width: density.artworkSize, height: density.artworkSize)
-            Text(track.title).fontWeight(currentID == track.id ? .semibold : .regular)
+            Text(track.title)
+              .font(LunarTypography.body(12.5, weight: currentID == track.id ? .bold : .medium))
               .foregroundStyle(
                 selection.contains(track.id)
-                  ? Color.white : currentID == track.id ? MusicAccent.color : Color.primary
+                  ? Color.white
+                  : currentID == track.id ? palette.accentGoldText : palette.textPrimary
               )
               .lineLimit(1).help(track.title)
             if model.offlineURL(track) != nil {
-              Image(systemName: "arrow.down.circle.fill").font(.system(size: 10)).foregroundStyle(
-                .secondary)
+              Image(systemName: "arrow.down.circle.fill")
+                .font(.system(size: 10))
+                .foregroundStyle(selection.contains(track.id) ? Color.white.opacity(0.85) : palette.mint)
             }
           }.frame(height: density.contentHeight)
         }.width(min: 120, ideal: 320)
         TableColumn(L10n.text("艺人")) {
-          Text($0.artist).lineLimit(1).foregroundStyle(
-            selection.contains($0.id) ? Color.white.opacity(0.9) : Color.secondary
-          ).help($0.artist)
+          Text($0.artist)
+            .font(LunarTypography.subtitle(12))
+            .lineLimit(1)
+            .foregroundStyle(
+              selection.contains($0.id) ? Color.white.opacity(0.88) : palette.textSecondary
+            ).help($0.artist)
         }
         .width(min: 70, ideal: 150)
         TableColumn(L10n.text("专辑")) {
-          Text($0.album).lineLimit(1).foregroundStyle(
-            selection.contains($0.id) ? Color.white.opacity(0.9) : Color.secondary
-          ).help($0.album)
+          Text($0.album)
+            .font(LunarTypography.subtitle(12))
+            .lineLimit(1)
+            .foregroundStyle(
+              selection.contains($0.id) ? Color.white.opacity(0.88) : palette.textSecondary
+            ).help($0.album)
         }
         .width(min: 90, ideal: 180)
         TableColumn(L10n.text("时长")) {
-          Text(Track.time($0.duration)).monospacedDigit().foregroundStyle(
-            selection.contains($0.id) ? Color.white.opacity(0.9) : Color.secondary)
+          Text(Track.time($0.duration))
+            .font(LunarTypography.subtitle(11.5).monospacedDigit())
+            .foregroundStyle(
+              selection.contains($0.id) ? Color.white.opacity(0.88) : palette.textTertiary)
         }.width(45)
         TableColumn("") { track in
           Menu {
@@ -87,10 +103,10 @@ struct TracksView: View {
               })
           } label: {
             Image(systemName: "ellipsis").foregroundStyle(
-              selection.contains(track.id) ? Color.white : Color.secondary)
+              selection.contains(track.id) ? Color.white : palette.textSecondary)
           }
           .menuStyle(.borderlessButton).menuIndicator(.hidden)
-          .tint(selection.contains(track.id) ? .white : .secondary).frame(width: 20)
+          .tint(selection.contains(track.id) ? .white : palette.textSecondary).frame(width: 20)
           .accessibilityLabel(L10n.text("\(track.title)的操作"))
         }.width(24)
       }
@@ -241,6 +257,7 @@ struct TrackMenu: View {
 }
 struct TrackLibraryView: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.musicPageIsActive) private var isActive
   let tracks: [Track]
   @EnvironmentObject var model: AppModel
@@ -283,6 +300,7 @@ struct TrackLibraryView: View {
 }
 struct PlaylistView: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.musicPageIsActive) private var isActive
   @EnvironmentObject var model: AppModel
   let id: UUID
@@ -295,55 +313,65 @@ struct PlaylistView: View {
     if let list {
       GeometryReader { geometry in
         VStack(spacing: 12) {
-          HStack(spacing: 24) {
-            Artwork(
-              url: list.tracks.first?.artwork,
-              size: min(180, max(120, geometry.size.height * 0.38)), radius: 9
-            )
-            .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-            VStack(alignment: .leading, spacing: 12) {
-              Text(list.name).font(.system(size: 23, weight: .bold)).lineLimit(2).help(list.name)
-              Text(L10n.text("\(list.tracks.count) 首歌曲 · 我的列表")).font(.system(size: 12))
-                .foregroundStyle(
-                  .secondary)
-              HStack(spacing: 10) {
-                Button {
-                  if let first = list.tracks.first {
-                    model.state.queue.mode = .sequential
-                    model.play(first, in: list.tracks)
-                  }
-                } label: {
-                  Label(L10n.text("播放"), systemImage: "play.fill")
-                }.buttonStyle(MusicCollectionActionStyle(prominent: true)).disabled(
-                  list.tracks.isEmpty)
-                Button {
-                  if let first = list.tracks.randomElement() {
-                    model.state.queue.mode = .shuffle
-                    model.play(first, in: list.tracks)
-                  }
-                } label: {
-                  Label(L10n.text("随机播放"), systemImage: "shuffle")
-                }
-                .buttonStyle(MusicCollectionActionStyle()).disabled(list.tracks.isEmpty)
-                Menu {
-                  Button(L10n.text("下一首播放")) { model.enqueue(list.tracks, next: true) }.disabled(
+          LunarHeroCard(cornerRadius: 22, padding: 20) {
+            HStack(spacing: 24) {
+              Artwork(
+                url: list.tracks.first?.artwork,
+                size: min(168, max(116, geometry.size.height * 0.34)), radius: 14
+              )
+              .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+              VStack(alignment: .leading, spacing: 10) {
+                LunarEyebrow(text: L10n.text("我的列表"), onHero: true)
+                Text(list.name)
+                  .font(LunarTypography.heroTitle(22))
+                  .foregroundStyle(.white)
+                  .lineLimit(2)
+                  .help(list.name)
+                Text(L10n.text("\(list.tracks.count) 首歌曲"))
+                  .font(LunarTypography.subtitle(11.5).monospacedDigit())
+                  .foregroundStyle(.white.opacity(0.84))
+                  .padding(.horizontal, 9)
+                  .padding(.vertical, 3)
+                  .background(Color.white.opacity(0.14), in: Capsule())
+                HStack(spacing: 10) {
+                  Button {
+                    if let first = list.tracks.first {
+                      model.state.queue.mode = .sequential
+                      model.play(first, in: list.tracks)
+                    }
+                  } label: {
+                    Label(L10n.text("播放"), systemImage: "play.fill")
+                  }.buttonStyle(MusicCollectionActionStyle(prominent: true, onHero: true)).disabled(
                     list.tracks.isEmpty)
-                  Button(L10n.text("添加到队尾")) { model.enqueue(list.tracks, next: false) }.disabled(
-                    list.tracks.isEmpty)
-                  Button(L10n.text("下载全部…")) { download = true }.disabled(list.tracks.isEmpty)
-                  Divider()
-                  Button(L10n.text("重命名…")) {
-                    name = list.name
-                    rename = true
+                  Button {
+                    if let first = list.tracks.randomElement() {
+                      model.state.queue.mode = .shuffle
+                      model.play(first, in: list.tracks)
+                    }
+                  } label: {
+                    Label(L10n.text("随机播放"), systemImage: "shuffle")
                   }
-                  Button(L10n.text("删除列表…"), role: .destructive) { delete = true }
-                } label: {
-                  MusicToolbarLabel(symbol: "ellipsis")
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden).tint(MusicAccent.color)
-                  .fixedSize().help(L10n.text("列表操作")).accessibilityLabel(
-                    L10n.text("列表操作"))
-              }.controlSize(.regular)
-            }.frame(maxWidth: .infinity, alignment: .leading)
+                  .buttonStyle(MusicCollectionActionStyle(onHero: true)).disabled(list.tracks.isEmpty)
+                  Menu {
+                    Button(L10n.text("下一首播放")) { model.enqueue(list.tracks, next: true) }.disabled(
+                      list.tracks.isEmpty)
+                    Button(L10n.text("添加到队尾")) { model.enqueue(list.tracks, next: false) }.disabled(
+                      list.tracks.isEmpty)
+                    Button(L10n.text("下载全部…")) { download = true }.disabled(list.tracks.isEmpty)
+                    Divider()
+                    Button(L10n.text("重命名…")) {
+                      name = list.name
+                      rename = true
+                    }
+                    Button(L10n.text("删除列表…"), role: .destructive) { delete = true }
+                  } label: {
+                    MusicToolbarLabel(symbol: "ellipsis", onHero: true)
+                  }.menuStyle(.borderlessButton).menuIndicator(.hidden).tint(.white)
+                    .fixedSize().help(L10n.text("列表操作")).accessibilityLabel(
+                      L10n.text("列表操作"))
+                }.controlSize(.regular).padding(.top, 2)
+              }.frame(maxWidth: .infinity, alignment: .leading)
+            }
           }.padding(.horizontal, 32).padding(.top, 24).padding(.bottom, 8)
           if list.tracks.isEmpty {
             ContentUnavailableView(

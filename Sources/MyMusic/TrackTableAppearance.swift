@@ -10,7 +10,7 @@ struct TrackTableAppearance: NSViewRepresentable {
   var scope: NativeScrollScope? = nil
   var density: TrackListDensity = .standard
   private static let columnNames: [MusicLocalizedText] = ["歌曲", "艺人", "专辑", "时长"]
-  static let selectionColor = MusicAccent.native
+  static let selectionColor = LunarColors.dynamicTrackSelection
 
   static func supplementaryHeader(for table: NSTableView) -> NSTableHeaderView {
     let header = QuietHeaderView(frame: NSRect(x: 0, y: 0, width: table.bounds.width, height: 24))
@@ -56,7 +56,7 @@ struct TrackTableAppearance: NSViewRepresentable {
       for index in table.selectedRowIndexes where index < table.numberOfRows {
         let rect = convert(table.rect(ofRow: index), from: table).insetBy(dx: 1, dy: 0)
         if rect.intersects(dirtyRect) {
-          NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
+          NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8).fill()
         }
       }
     }
@@ -286,8 +286,8 @@ struct TrackTableAppearance: NSViewRepresentable {
       (stringValue as NSString).draw(
         in: cellFrame.insetBy(dx: 5, dy: 4),
         withAttributes: [
-          .font: NSFont.systemFont(ofSize: 11, weight: .medium),
-          .foregroundColor: NSColor.secondaryLabelColor,
+          .font: NSFont.systemFont(ofSize: 10.5, weight: .bold),
+          .foregroundColor: LunarColors.dynamicTextTertiary,
         ])
     }
   }

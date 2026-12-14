@@ -76,7 +76,7 @@ import XCTest
     root.addSubview(table)
     let backdrop = QueueHeaderBackdrop(frame: NSRect(x: 0, y: 0, width: 300, height: 92))
     root.addSubview(backdrop)
-    let bodySurface = NSHostingView(rootView: Rectangle().fill(MusicSurface.navigationMaterial))
+    let bodySurface = NSHostingView(rootView: Color(nsColor: MusicSurface.content))
     bodySurface.frame = NSRect(x: 0, y: 100, width: 300, height: 92)
     root.addSubview(bodySurface)
     for name in [NSAppearance.Name.aqua, .darkAqua] {

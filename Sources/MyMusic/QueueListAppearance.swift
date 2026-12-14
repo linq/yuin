@@ -217,11 +217,7 @@ struct QueueListAppearance: NSViewRepresentable {
           scroll.identifier = NSUserInterfaceItemIdentifier(
             player ? "MyMusic.playerQueue" : "MyMusic.sidebarQueue")
           scroll.drawsBackground = false
-          if player {
-            if scroll.appearance?.name != .darkAqua {
-              scroll.appearance = NSAppearance(named: .darkAqua)
-            }
-          } else if scroll.appearance != nil {
+          if scroll.appearance != nil {
             scroll.appearance = nil
           }
           func clearTables(_ node: NSView) {

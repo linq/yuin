@@ -65,15 +65,20 @@ final class MusicScroller: NSScroller {
 
   override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {
     let slot = capsuleRect(slotRect)
-    let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    NSColor.labelColor.withAlphaComponent(dark ? 0.055 : 0.035).setFill()
+    let dark = LunarColors.isDark(effectiveAppearance)
+    (dark ? NSColor.white.withAlphaComponent(0.05) : LunarColors.nsMauve.withAlphaComponent(0.045))
+      .setFill()
     NSBezierPath(roundedRect: slot, xRadius: slot.width / 2, yRadius: slot.width / 2).fill()
   }
 
   override func drawKnob() {
     let knob = capsuleRect(rect(for: .knob))
-    let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    NSColor.labelColor.withAlphaComponent(hitPart == .knob ? 0.6 : dark ? 0.36 : 0.5).setFill()
+    let dark = LunarColors.isDark(effectiveAppearance)
+    let color =
+      dark
+      ? NSColor.white.withAlphaComponent(hitPart == .knob ? 0.52 : 0.28)
+      : LunarColors.nsMauve.withAlphaComponent(hitPart == .knob ? 0.52 : 0.28)
+    color.setFill()
     NSBezierPath(roundedRect: knob, xRadius: knob.width / 2, yRadius: knob.width / 2).fill()
   }
 

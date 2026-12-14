@@ -1,8 +1,44 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <title>余音 · Yuin</title>
-  <path fill="#FA2D48" d="M256 0 H768 C930 0 1024 94 1024 256 V768 C1024 930 930 1024 768 1024 H256 C94 1024 0 930 0 768 V256 C0 94 94 0 256 0 Z"/>
-  <g fill="#FFFFFF">
-    <path d="M137 325 C152 296 182 282 214 282 C301 282 362 361 410 425 C450 481 486 503 531 500 C584 496 637 442 693 403 C744 368 790 351 833 362 C866 368 894 388 898 405 C901 423 888 427 863 421 C808 406 754 447 698 498 C636 555 583 598 524 599 C439 600 380 554 326 484 C274 417 230 407 179 394 C143 385 117 368 137 325 Z"/>
-    <path d="M325 658 C341 645 355 652 375 663 C431 694 475 692 520 669 C574 641 625 593 677 562 C731 530 781 529 820 552 C846 567 867 589 861 612 C856 631 837 628 813 619 C769 599 726 629 680 670 C623 721 567 772 510 784 C438 799 375 764 336 713 C318 690 301 676 325 658 Z"/>
+  <title>余音 · Yuin (Lunar)</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3E314E"/>
+      <stop offset="100%" stop-color="#27212D"/>
+    </linearGradient>
+    <radialGradient id="rougeBloom" cx="0.62" cy="0.34" r="0.68">
+      <stop offset="0%" stop-color="#995D67" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#995D67" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="goldBloom" cx="0.46" cy="0.52" r="0.46">
+      <stop offset="0%" stop-color="#FFD586" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#FFD586" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="goldEmblem" x1="0.3" y1="0" x2="0.7" y2="1">
+      <stop offset="0%" stop-color="#FFF1CC"/>
+      <stop offset="52%" stop-color="#FFD586"/>
+      <stop offset="100%" stop-color="#F6A72D"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect x="0" y="0" width="1024" height="1024" rx="230" ry="230"/>
+    </clipPath>
+    <filter id="emblemShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#bg)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#rougeBloom)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#goldBloom)"/>
+    <path d="M0 910 Q570 865 1024 750 L1024 1024 L0 1024 Z" fill="#FFFFFF" fill-opacity="0.055"/>
+    <g transform="translate(512 512) scale(0.76) translate(-512 -520)" filter="url(#emblemShadow)">
+      <path fill="url(#goldEmblem)" stroke="#FFF7E2" stroke-opacity="0.35" stroke-width="4" d="M137 325 C152 296 182 282 214 282 C301 282 362 361 410 425 C450 481 486 503 531 500 C584 496 637 442 693 403 C744 368 790 351 833 362 C866 368 894 388 898 405 C901 423 888 427 863 421 C808 406 754 447 698 498 C636 555 583 598 524 599 C439 600 380 554 326 484 C274 417 230 407 179 394 C143 385 117 368 137 325 Z"/>
+      <path fill="url(#goldEmblem)" stroke="#FFF7E2" stroke-opacity="0.35" stroke-width="4" d="M325 658 C341 645 355 652 375 663 C431 694 475 692 520 669 C574 641 625 593 677 562 C731 530 781 529 820 552 C846 567 867 589 861 612 C856 631 837 628 813 619 C769 599 726 629 680 670 C623 721 567 772 510 784 C438 799 375 764 336 713 C318 690 301 676 325 658 Z"/>
+    </g>
+    <rect x="3" y="3" width="1018" height="1018" rx="227" ry="227" fill="none" stroke="url(#rim)" stroke-width="6"/>
   </g>
 </svg>

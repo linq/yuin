@@ -28,12 +28,14 @@ import SwiftUI
 
 struct LyricsPanel: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   let track: Track
   let clock: PlaybackClock
   let seek: (Double) -> Void
   @StateObject private var lyrics = LyricsPresentation()
   @State private var retry = 0
   var body: some View {
+    let palette = LunarPalette.of(colorScheme)
     Group {
       if lyrics.loading {
         ProgressView(L10n.text("正在载入歌词…")).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -43,19 +45,28 @@ struct LyricsPanel: View {
         } else {
           ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-              Text(L10n.text("此歌词暂不支持逐行同步")).font(.caption).foregroundStyle(.secondary)
-              Text(document.plainText).font(.system(size: 25, weight: .semibold))
-                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+              LunarEyebrow(text: L10n.text("此歌词暂不支持逐行同步"))
+              Text(document.plainText)
+                .font(.system(size: 23, weight: .bold, design: .rounded))
+                .foregroundStyle(palette.textPrimary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }.padding(.vertical, 30).padding(.horizontal, 12)
           }.scrollIndicators(.hidden).background(LyricsScrollObserver {})
         }
       } else {
         VStack(spacing: 14) {
-          Image(systemName: "quote.bubble").font(.system(size: 32)).foregroundStyle(.secondary)
+          Image(systemName: "quote.bubble")
+            .font(.system(size: 30, weight: .semibold))
+            .foregroundStyle(palette.textTertiary)
           Text(lyrics.failed ? L10n.text("歌词暂时无法载入") : L10n.text("暂无歌词"))
-            .font(.title3.weight(.semibold))
-          Text(L10n.text("可以继续聆听，或稍后重试。")).font(.callout).foregroundStyle(.secondary)
-          Button(L10n.text("重试")) { retry += 1 }.buttonStyle(.bordered)
+            .font(LunarTypography.sectionTitle(17))
+            .foregroundStyle(palette.textPrimary)
+          Text(L10n.text("可以继续聆听，或稍后重试。"))
+            .font(LunarTypography.subtitle(12.5))
+            .foregroundStyle(palette.textSecondary)
+          Button(L10n.text("重试")) { retry += 1 }
+            .buttonStyle(LunarPillButtonStyle(role: .neutral, height: 30, horizontalPadding: 16, fontSize: 12.5))
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
@@ -67,6 +78,7 @@ struct LyricsPanel: View {
 /// The playback clock is observed only here; lyric ticks never invalidate the catalog.
 private struct SyncedLyricsView: View {
   @Environment(\.locale) private var locale
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let document: LyricsDocument
   @ObservedObject var clock: PlaybackClock
@@ -74,35 +86,39 @@ private struct SyncedLyricsView: View {
   @State private var following = true
   private var active: Int? { document.activeLine(at: clock.position) }
   var body: some View {
+    let palette = LunarPalette.of(colorScheme)
     GeometryReader { geometry in
       ScrollViewReader { proxy in
         ScrollView {
-          LazyVStack(alignment: .leading, spacing: 24) {
+          LazyVStack(alignment: .leading, spacing: 22) {
             ForEach(document.lines) { line in
+              let isCurrent = active == line.id
               Button {
                 following = true
                 seek(line.time)
                 scroll(to: line.id, proxy: proxy)
               } label: {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                   Text(line.text.isEmpty ? "•••" : line.text)
-                    .font(.system(size: geometry.size.width < 340 ? 24 : 29, weight: .bold))
+                    .font(.system(size: geometry.size.width < 340 ? 22 : 27, weight: .heavy, design: .rounded))
+                    .foregroundStyle(isCurrent ? palette.textPrimary : palette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                   if let translation = line.translation, !translation.isEmpty {
-                    Text(translation).font(.system(size: 17, weight: .medium))
+                    Text(translation)
+                      .font(.system(size: 15.5, weight: .semibold, design: .rounded))
+                      .foregroundStyle(isCurrent ? palette.accentGoldText : palette.textTertiary.opacity(0.85))
                       .fixedSize(horizontal: false, vertical: true)
                   }
                 }
-                .foregroundStyle(.primary.opacity(active == line.id ? 1 : 0.35))
                 .animation(
-                  reduceMotion ? nil : .easeInOut(duration: 0.25), value: active == line.id
+                  reduceMotion ? nil : .easeInOut(duration: 0.25), value: isCurrent
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 4).contentShape(Rectangle())
               }.buttonStyle(.plain).id(line.id)
                 .accessibilityLabel(line.text.isEmpty ? L10n.text("间奏") : line.text)
                 .accessibilityHint(L10n.text("从此句开始播放"))
-                .accessibilityAddTraits(active == line.id ? .isSelected : [])
+                .accessibilityAddTraits(isCurrent ? .isSelected : [])
             }
           }.padding(.horizontal, 18).padding(.vertical, geometry.size.height * 0.36)
         }
@@ -123,7 +139,8 @@ private struct SyncedLyricsView: View {
             } label: {
               Label(L10n.text("回到当前歌词"), systemImage: "arrow.uturn.backward")
             }
-            .buttonStyle(.bordered).background(.regularMaterial, in: Capsule()).padding(12)
+            .buttonStyle(LunarPillButtonStyle(role: .gold, height: 30, horizontalPadding: 14, fontSize: 12))
+            .padding(12)
           }
         }
         .onAppear { if let active { proxy.scrollTo(active, anchor: .center) } }

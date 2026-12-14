@@ -263,16 +263,24 @@ import XCTest
           bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB)
         )
       }
+      func matchesSelection(_ color: NSColor) -> Bool {
+        var expected = NSColor.clear
+        NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
+          expected = TrackTableAppearance.selectionColor.usingColorSpace(.sRGB) ?? .clear
+        }
+        return abs(color.redComponent - expected.redComponent) < 0.12
+          && abs(color.greenComponent - expected.greenComponent) < 0.12
+          && abs(color.blueComponent - expected.blueComponent) < 0.12
+      }
       for indexes: IndexSet in [[1], [2], [0], [0, 2], []] {
         table.selectRowIndexes(indexes, byExtendingSelection: false)
         try await settle()
         for index in 0..<3 {
           let color = try pixel(index)
           if indexes.contains(index) {
-            XCTAssertGreaterThan(color.redComponent, color.greenComponent * 2)
-            XCTAssertGreaterThan(color.redComponent, color.blueComponent * 2)
+            XCTAssertTrue(matchesSelection(color), "Selected row \(index) in \(appearance) got \(color)")
           } else {
-            XCTAssertLessThan(color.redComponent, color.greenComponent * 1.5 + 0.1)
+            XCTAssertFalse(matchesSelection(color), "Unselected row \(index) in \(appearance) got \(color)")
           }
         }
       }
@@ -286,8 +294,7 @@ import XCTest
       XCTAssertEqual(
         table.selectedRowIndexes, [2], "Prepending history must keep the selected song")
       let moved = try pixel(2)
-      XCTAssertGreaterThan(moved.redComponent, moved.greenComponent * 2)
-      XCTAssertGreaterThan(moved.redComponent, moved.blueComponent * 2)
+      XCTAssertTrue(matchesSelection(moved), "Moved selected row in \(appearance) got \(moved)")
     }
   }
   func testSelectingPlaylistRowsNeverRetilesTheScrollViewport() async throws {
@@ -352,10 +359,16 @@ import XCTest
           let color = try XCTUnwrap(
             bitmap.colorAt(x: bitmap.pixelsWide - 40, y: bitmap.pixelsHigh / 2)?.usingColorSpace(
               .sRGB))
-          XCTAssertGreaterThan(
-            color.redComponent, color.greenComponent * 2,
-            "The selected row must stay red through frame \(frame), rather than flash while SwiftUI recreates it"
+          var expected = NSColor.clear
+          NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
+            expected = TrackTableAppearance.selectionColor.usingColorSpace(.sRGB) ?? .clear
+          }
+          XCTAssertEqual(
+            color.redComponent, expected.redComponent, accuracy: 0.12,
+            "The selected row must stay Lunar-selected through frame \(frame), rather than flash while SwiftUI recreates it"
           )
+          XCTAssertEqual(color.greenComponent, expected.greenComponent, accuracy: 0.12)
+          XCTAssertEqual(color.blueComponent, expected.blueComponent, accuracy: 0.12)
           try await Task.sleep(for: .milliseconds(2))
         }
         try await settle()
@@ -501,24 +514,32 @@ import XCTest
           bitmap.colorAt(x: bitmap.pixelsWide - 30, y: bitmap.pixelsHigh / 2)?.usingColorSpace(
             .sRGB))
       }
+      func matchesSelection(_ color: NSColor) -> Bool {
+        var expected = NSColor.clear
+        NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
+          expected = TrackTableAppearance.selectionColor.usingColorSpace(.sRGB) ?? .clear
+        }
+        return abs(color.redComponent - expected.redComponent) < 0.12
+          && abs(color.greenComponent - expected.greenComponent) < 0.12
+          && abs(color.blueComponent - expected.blueComponent) < 0.12
+      }
       for index in [0, 2] {
         table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         table.layoutSubtreeIfNeeded()
         TrackTableAppearance.updateSelection(in: table)
         let selected = try pixel(index)
-        XCTAssertGreaterThan(selected.redComponent, selected.greenComponent * 2)
-        XCTAssertGreaterThan(selected.redComponent, selected.blueComponent * 2)
+        XCTAssertTrue(matchesSelection(selected), "Selected row \(index) in \(appearance) got \(selected)")
         if index == 2 {
           let old = try pixel(0)
-          XCTAssertLessThan(
-            old.redComponent, old.greenComponent * 1.5 + 0.1,
-            "A reused row must not retain the old red selection")
+          XCTAssertFalse(
+            matchesSelection(old),
+            "A reused row must not retain the old selection")
         }
       }
       table.deselectAll(nil)
       TrackTableAppearance.updateSelection(in: table)
       let cleared = try pixel(2)
-      XCTAssertLessThan(cleared.redComponent, cleared.greenComponent * 1.5 + 0.1)
+      XCTAssertFalse(matchesSelection(cleared))
       withExtendedLifetime(rows) {}
     }
   }
