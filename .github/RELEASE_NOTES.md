@@ -1,21 +1,18 @@
 Yuin · 余音 — a native macOS music player.
 
-## What's new in 0.1.1
+## What's new in 0.2.0
 
-- Smoother audio and artwork transitions, with next-track preparation. The outgoing song fades out for a configurable 0–12 seconds (5 seconds by default); the new song starts at normal volume.
-- Space now reliably plays or pauses in the full player, including when a retained search field still has focus.
-- Fixed catalog flashes when opening or closing the full player with the queue visible.
-- Restored missing NetEase search and playback artwork, including songs saved in an existing library.
-- Open playlists on launch, with reorganized native settings, larger search fields, and a more compact queue.
-- Refined scrolling toolbar blur and continuous sidebar materials. Fixed missing red selection backgrounds in Recently Played, including multiple selection and history updates.
-- English is now the default README, with a Simplified Chinese translation.
+- **Complete Lunar UI redesign**: Unified Light (`#FFFFFF`) and Dark (`#2A252B` warm dark mauve) canvas with a subtle bottom horizon sweep, zero titlebar seams, rounded typography, focal rouge/mauve Hero cards, capsule controls and meters, and full Light/Dark parity across every page, Settings, and Download sheet.
+- **Floating Mini Player**: Independent always-on-top floating mini player (`⌘⇧M` or from the player bar / Now Playing header) featuring a compact Lunar Hero card, interactive golden capsule seek and volume meters, pin toggle, and an expandable Lyrics / Queue drawer.
+- **Menu Bar Mini Player**: Native monochrome (`isTemplate = true`) dual sound-wave menu bar icon with idle, ready, and playing states, left-click seamless frosted `NSPopover`, and right-click quick playback menu.
+- **Lunar App Icon & Accent**: Redrawn warm-gold-on-mauve macOS squircle app icon (`AppIcon.icns`) paired with adaptive warm gold system accent colors.
 
 ## 本次更新
 
-- 切歌声音、封面与文字过渡更自然；原歌曲淡出时长可设为 0–12 秒，默认 5 秒，新歌曲以正常音量开始。
-- 修复播放页空格暂停失效、队列打开时展开／关闭播放页闪烁，以及网易云搜索和播放封面缺失。
-- 启动默认进入歌单页，重整原生设置，放大搜索框并优化待播队列。
-- 统一顶部模糊与侧栏材质，修复最近播放中选中歌曲红色背景丢失，支持多选及历史更新后保持正确高亮。
+- **全面 Lunar 设计体系重塑**：全应用统一亮/深色画布（深色 `#2A252B` / 亮色 `#FFFFFF`）与底部斜向地平线扫光，消除标题栏接缝，全面采用圆润字体、紫红/深紫 Hero 焦点卡片与胶囊控件/进度条，覆盖主浏览器、全屏播放页、音乐源、下载管理、独立设置窗口与下载弹窗。
+- **独立悬浮迷你播放器**：支持通过播放器按钮或 `⌘⇧M` 唤起独立浮动迷你窗，内置「始终置顶」开关、焦点播放卡、可拖拽金色胶囊进度/音量条，以及可展开的同步歌词与待播队列抽屉。
+- **macOS 菜单栏迷你播放器**：新增原生单色矢量双声波状态栏图标（区分空闲、暂停就绪与正在播放三态），左键展开原生毛玻璃 `NSPopover`，右键弹出快捷播控菜单。
+- **全新 Lunar 应用图标与强调色**：重绘暖金紫红 Squircle 应用图标与自适应暖金系统强调色。
 
 ## Download
 
