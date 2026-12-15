@@ -75,14 +75,29 @@ enum YuinStatusIcon {
   }
 }
 
-/// Owns the macOS menu bar `NSStatusItem`: left-click toggles seamless Lunar `NSPopover`,
-/// right-click opens a full contextual `NSMenu`.
-final class MenuBarPlayerController: NSObject, NSPopoverDelegate {
+/// Borderless non-activating panel anchored below the status item (no popover arrow or heavy border).
+final class MenuBarFloatingPanel: NSPanel {
+  var onCancel: (() -> Void)?
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { false }
+  override func cancelOperation(_ sender: Any?) {
+    onCancel?()
+  }
+}
+
+/// Owns the macOS menu bar `NSStatusItem`: left-click toggles a borderless floating
+/// native-vibrancy panel, right-click opens a full contextual `NSMenu`.
+final class MenuBarPlayerController: NSObject, NSWindowDelegate {
+  static let cornerRadius: CGFloat = 16
+
   private var statusItem: NSStatusItem?
-  private let popover = NSPopover()
+  private(set) var panel: MenuBarFloatingPanel?
   private weak var model: AppModel?
   private var cancellables = Set<AnyCancellable>()
   private var currentState: YuinStatusIcon.State = .idle
+  private var globalMouseMonitor: Any?
+  private var localMouseMonitor: Any?
+  private var lastResignDismissAt: TimeInterval = 0
 
   func install(model: AppModel) {
     guard statusItem == nil else { return }
@@ -99,32 +114,9 @@ final class MenuBarPlayerController: NSObject, NSPopoverDelegate {
     }
     statusItem = item
 
-    popover.behavior = .transient
-    popover.animates = true
-    popover.delegate = self
-
     Task { @MainActor [weak self, weak model] in
       guard let self, let model else { return }
-      let root = MenuBarPlayerRootView(
-        onOpenMini: { [weak self] drawer in
-          self?.closePopover()
-          MiniPlayerController.shared.show(model: model, drawer: drawer)
-        },
-        onOpenMain: { [weak self] in
-          self?.closePopover()
-          MiniPlayerController.shared.focusMainWindow()
-        },
-        onQuit: {
-          NSApp.terminate(nil)
-        }
-      ).environmentObject(model)
-
-      let controller = NSHostingController(rootView: root)
-      controller.sizingOptions = []
-      controller.preferredContentSize = NSSize(width: 316, height: 282)
-      self.popover.contentViewController = controller
-      self.popover.contentSize = NSSize(width: 316, height: 282)
-
+      _ = self.ensurePanel(model: model)
       self.refreshStatusAppearance(model: model)
       model.objectWillChange
         .receive(on: DispatchQueue.main)
@@ -140,9 +132,93 @@ final class MenuBarPlayerController: NSObject, NSPopoverDelegate {
     }
   }
 
+  @MainActor func ensurePanel(model: AppModel) -> MenuBarFloatingPanel {
+    if let panel { return panel }
+
+    let size = MenuBarPlayerView.panelSize
+    let panel = MenuBarFloatingPanel(
+      contentRect: NSRect(origin: .zero, size: size),
+      styleMask: [.borderless, .nonactivatingPanel],
+      backing: .buffered,
+      defer: false
+    )
+    panel.isFloatingPanel = true
+    panel.level = .statusBar
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.hasShadow = true
+    panel.isMovable = false
+    panel.hidesOnDeactivate = false
+    panel.isReleasedWhenClosed = false
+    panel.delegate = self
+    panel.onCancel = { [weak self] in self?.closePopover() }
+
+    let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+    effect.material = .underWindowBackground
+    effect.blendingMode = .behindWindow
+    effect.state = .active
+    effect.maskImage = Self.continuousMaskImage(size: size, radius: Self.cornerRadius)
+    effect.autoresizingMask = [.width, .height]
+
+    let root = MenuBarPlayerRootView(
+      onOpenMini: { [weak self] drawer in
+        self?.closePopover()
+        MiniPlayerController.shared.show(model: model, drawer: drawer)
+      },
+      onOpenMain: { [weak self] in
+        self?.closePopover()
+        MiniPlayerController.shared.focusMainWindow()
+      },
+      onQuit: {
+        NSApp.terminate(nil)
+      }
+    ).environmentObject(model)
+
+    let hosting = NSHostingView(rootView: root)
+    hosting.sizingOptions = []
+    hosting.safeAreaRegions = []
+    hosting.translatesAutoresizingMaskIntoConstraints = true
+    hosting.frame = effect.bounds
+    hosting.autoresizingMask = [.width, .height]
+    effect.addSubview(hosting)
+
+    panel.contentView = effect
+    panel.invalidateShadow()
+    self.panel = panel
+    return panel
+  }
+
+  /// Renders an exact continuous-curve rounded rect mask matching SwiftUI's `RoundedRectangle(..., style: .continuous)`
+  /// so `NSVisualEffectView` avoids circular/continuous corner mismatches and popover glass rim artifacts.
+  @MainActor private static func continuousMaskImage(size: NSSize, radius: CGFloat) -> NSImage {
+    let renderer = ImageRenderer(
+      content: RoundedRectangle(cornerRadius: radius, style: .continuous)
+        .fill(Color.black)
+        .frame(width: size.width, height: size.height)
+    )
+    renderer.scale = max(2.0, NSScreen.main?.backingScaleFactor ?? 2.0)
+    if let cgImage = renderer.cgImage {
+      return NSImage(cgImage: cgImage, size: size)
+    }
+    return NSImage(size: size, flipped: false) { _ in
+      guard let context = NSGraphicsContext.current?.cgContext else { return false }
+      let layer = CALayer()
+      layer.frame = CGRect(origin: .zero, size: size)
+      layer.backgroundColor = NSColor.black.cgColor
+      layer.cornerRadius = radius
+      layer.cornerCurve = .continuous
+      layer.render(in: context)
+      return true
+    }
+  }
+
   func uninstall() {
     closePopover()
     cancellables.removeAll()
+    panel?.delegate = nil
+    panel?.close()
+    panel = nil
     if let statusItem {
       NSStatusBar.system.removeStatusItem(statusItem)
     }
@@ -150,8 +226,72 @@ final class MenuBarPlayerController: NSObject, NSPopoverDelegate {
   }
 
   func closePopover() {
-    if popover.isShown {
-      popover.performClose(nil)
+    removeDismissMonitors()
+    if let panel, panel.isVisible {
+      panel.orderOut(nil)
+    }
+  }
+
+  func windowDidResignKey(_ notification: Notification) {
+    guard let panel, notification.object as AnyObject? === panel, panel.isVisible else { return }
+    lastResignDismissAt = ProcessInfo.processInfo.systemUptime
+    closePopover()
+  }
+
+  @MainActor private func showPanel(relativeTo button: NSStatusBarButton) {
+    guard let model else { return }
+    let panel = ensurePanel(model: model)
+    positionPanel(panel, relativeTo: button)
+    panel.orderFrontRegardless()
+    panel.makeKey()
+    installDismissMonitors()
+  }
+
+  private func positionPanel(_ panel: NSPanel, relativeTo button: NSStatusBarButton) {
+    guard let buttonWindow = button.window else { return }
+    let buttonRect = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
+    let size = MenuBarPlayerView.panelSize
+    let screenFrame = (buttonWindow.screen ?? NSScreen.main)?.visibleFrame
+    var x = round(buttonRect.midX - size.width / 2)
+    if let screenFrame {
+      x = min(max(x, screenFrame.minX + 8), screenFrame.maxX - size.width - 8)
+    }
+    let y = round(buttonRect.minY - size.height - 6)
+    panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
+  }
+
+  private func installDismissMonitors() {
+    removeDismissMonitors()
+    globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
+      matching: [.leftMouseDown, .rightMouseDown]
+    ) { [weak self] _ in
+      guard let self, let panel = self.panel, panel.isVisible else { return }
+      let location = NSEvent.mouseLocation
+      if !panel.frame.contains(location) {
+        self.closePopover()
+      }
+    }
+    localMouseMonitor = NSEvent.addLocalMonitorForEvents(
+      matching: [.leftMouseDown, .rightMouseDown]
+    ) { [weak self] event in
+      guard let self, let panel = self.panel, panel.isVisible else { return event }
+      let isInPanel = event.window === panel
+      let isInStatusButton = event.window === self.statusItem?.button?.window
+      if !isInPanel && !isInStatusButton {
+        self.closePopover()
+      }
+      return event
+    }
+  }
+
+  private func removeDismissMonitors() {
+    if let globalMouseMonitor {
+      NSEvent.removeMonitor(globalMouseMonitor)
+      self.globalMouseMonitor = nil
+    }
+    if let localMouseMonitor {
+      NSEvent.removeMonitor(localMouseMonitor)
+      self.localMouseMonitor = nil
     }
   }
 
@@ -196,11 +336,15 @@ final class MenuBarPlayerController: NSObject, NSPopoverDelegate {
           in: button)
       }
     } else {
-      if popover.isShown {
-        popover.performClose(sender)
+      if panel?.isVisible == true {
+        closePopover()
+      } else if ProcessInfo.processInfo.systemUptime - lastResignDismissAt < 0.18 {
+        // Avoid immediately reopening when the status-bar click itself triggered resignKey.
+        return
       } else {
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+        Task { @MainActor [weak self] in
+          self?.showPanel(relativeTo: button)
+        }
       }
     }
   }

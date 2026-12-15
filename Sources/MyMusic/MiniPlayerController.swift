@@ -8,11 +8,18 @@ enum MiniPlayerDrawer: Equatable {
   case queue
 }
 
-/// Manages the independent floating Lunar Mini Player window (always-on-top optional).
+/// Borderless floating panel for the minimal Mini Player (always draggable, no titlebar chrome).
+final class MiniPlayerFloatingPanel: NSPanel {
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { false }
+}
+
+/// Manages the independent floating translucent Mini Player window (always-on-top optional).
 @MainActor final class MiniPlayerController: NSObject, ObservableObject, NSWindowDelegate {
   static let shared = MiniPlayerController()
-  static let compactSize = NSSize(width: 356, height: 248)
-  static let expandedSize = NSSize(width: 356, height: 460)
+  static let compactSize = NSSize(width: 316, height: 148)
+  static let expandedSize = NSSize(width: 316, height: 380)
+  static let cornerRadius: CGFloat = 18
   static let alwaysOnTopKey = "miniPlayerAlwaysOnTop"
 
   @Published var isVisible = false
@@ -101,34 +108,33 @@ enum MiniPlayerDrawer: Equatable {
       if boundModel !== model {
         boundModel = model
         panel.contentView = makeHostedContentView(model: model, size: panel.contentLayoutRect.size)
+        panel.invalidateShadow()
       }
       return panel
     }
     boundModel = model
 
-    let panel = NSPanel(
+    let panel = MiniPlayerFloatingPanel(
       contentRect: NSRect(origin: .zero, size: size),
-      styleMask: [.titled, .closable, .fullSizeContentView],
+      styleMask: [.borderless],
       backing: .buffered,
       defer: false
     )
     panel.identifier = NSUserInterfaceItemIdentifier("MyMusic.miniPlayer")
-    panel.titleVisibility = .hidden
-    panel.titlebarAppearsTransparent = true
-    panel.titlebarSeparatorStyle = .none
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.hasShadow = true
     panel.isMovableByWindowBackground = true
-    panel.backgroundColor = LunarColors.dynamicWindowBackground
     panel.isFloatingPanel = true
     panel.hidesOnDeactivate = false
     panel.isReleasedWhenClosed = false
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-    panel.standardWindowButton(.zoomButton)?.isHidden = true
     panel.contentMinSize = size
     panel.contentMaxSize = size
     panel.delegate = self
 
     panel.contentView = makeHostedContentView(model: model, size: size)
+    panel.invalidateShadow()
 
     // Place cleanly in the top-right quadrant of the main screen on first appearance
     if let screen = NSScreen.main?.visibleFrame {
@@ -146,23 +152,59 @@ enum MiniPlayerDrawer: Equatable {
     return panel
   }
 
-  /// Wrap NSHostingView in a plain NSView container with `sizingOptions = []` so SwiftUI
+  /// Wrap NSHostingView inside an `NSVisualEffectView` with `sizingOptions = []` so SwiftUI
   /// never recomputes window size extrema inside AppKit's `updateConstraintsIfNeeded` pass
   /// (which can trigger re-entrant `_postWindowNeedsUpdateConstraints` crashes on HiDPI displays).
-  private func makeHostedContentView(model: AppModel, size: NSSize) -> NSView {
-    let container = NSView(frame: NSRect(origin: .zero, size: size))
-    container.autoresizingMask = [.width, .height]
+  private func makeHostedContentView(model: AppModel, size: NSSize) -> NSVisualEffectView {
+    let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+    effect.material = .underWindowBackground
+    effect.blendingMode = .behindWindow
+    effect.state = .active
+    effect.maskImage = Self.stretchableContinuousMask(radius: Self.cornerRadius)
+    effect.autoresizingMask = [.width, .height]
 
     let root = MiniPlayerRootView(controller: self).environmentObject(model)
     let hosting = NSHostingView(rootView: root)
     hosting.sizingOptions = []
     hosting.safeAreaRegions = []
     hosting.translatesAutoresizingMaskIntoConstraints = true
-    hosting.frame = container.bounds
+    hosting.frame = effect.bounds
     hosting.autoresizingMask = [.width, .height]
 
-    container.addSubview(hosting)
-    return container
+    effect.addSubview(hosting)
+    return effect
+  }
+
+  /// 9-slice continuous squircle mask whose cap insets cover the full superellipse corner curve
+  /// (~1.55× radius) so animated expand/collapse keeps identical continuous corners at every frame.
+  private static func stretchableContinuousMask(radius: CGFloat) -> NSImage {
+    let cap = ceil(radius * 1.55)
+    let side = cap * 2 + 4
+    let size = NSSize(width: side, height: side)
+    let renderer = ImageRenderer(
+      content: RoundedRectangle(cornerRadius: radius, style: .continuous)
+        .fill(Color.black)
+        .frame(width: side, height: side)
+    )
+    renderer.scale = max(2.0, NSScreen.main?.backingScaleFactor ?? 2.0)
+    let image: NSImage
+    if let cgImage = renderer.cgImage {
+      image = NSImage(cgImage: cgImage, size: size)
+    } else {
+      image = NSImage(size: size, flipped: false) { _ in
+        guard let context = NSGraphicsContext.current?.cgContext else { return false }
+        let layer = CALayer()
+        layer.frame = CGRect(origin: .zero, size: size)
+        layer.backgroundColor = NSColor.black.cgColor
+        layer.cornerRadius = radius
+        layer.cornerCurve = .continuous
+        layer.render(in: context)
+        return true
+      }
+    }
+    image.capInsets = NSEdgeInsets(top: cap, left: cap, bottom: cap, right: cap)
+    image.resizingMode = .stretch
+    return image
   }
 
   private func applyWindowLevel() {
@@ -186,9 +228,12 @@ enum MiniPlayerDrawer: Equatable {
         context.duration = 0.22
         context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         panel.animator().setFrame(frame, display: true)
+      } completionHandler: { [weak panel] in
+        Task { @MainActor in panel?.invalidateShadow() }
       }
     } else {
       panel.setFrame(frame, display: true, animate: false)
+      panel.invalidateShadow()
     }
   }
 

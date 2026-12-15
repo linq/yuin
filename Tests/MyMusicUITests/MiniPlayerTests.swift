@@ -63,17 +63,20 @@ import XCTest
     }
 
     let panel = controller.ensurePanel(model: model)
-    XCTAssertTrue(panel.styleMask.contains(.fullSizeContentView))
-    XCTAssertEqual(panel.titleVisibility, .hidden)
-    XCTAssertTrue(panel.titlebarAppearsTransparent)
-    XCTAssertEqual(panel.titlebarSeparatorStyle, .none)
+    XCTAssertTrue(panel.styleMask.contains(.borderless))
+    XCTAssertFalse(panel.isOpaque)
+    XCTAssertEqual(panel.backgroundColor, .clear)
+    XCTAssertTrue(panel.hasShadow)
     XCTAssertTrue(panel.isMovableByWindowBackground)
 
     // Verify NSHostingView is decoupled from direct window sizing extrema to prevent
     // re-entrant `_postWindowNeedsUpdateConstraints` crashes during display cycles.
-    let container = try XCTUnwrap(panel.contentView)
-    XCTAssertTrue(type(of: container) == NSView.self)
-    let hosting = try XCTUnwrap(container.subviews.first { $0.className.contains("NSHostingView") })
+    let effect = try XCTUnwrap(panel.contentView as? NSVisualEffectView)
+    XCTAssertEqual(effect.material, .underWindowBackground)
+    XCTAssertEqual(effect.blendingMode, .behindWindow)
+    let mask = try XCTUnwrap(effect.maskImage)
+    XCTAssertEqual(mask.resizingMode, .stretch)
+    let hosting = try XCTUnwrap(effect.subviews.first { $0.className.contains("NSHostingView") })
     XCTAssertTrue(hosting.translatesAutoresizingMaskIntoConstraints)
 
     controller.alwaysOnTop = true
@@ -97,6 +100,42 @@ import XCTest
     panel.updateConstraintsIfNeeded()
     panel.layoutIfNeeded()
     XCTAssertEqual(panel.frame.size.height, MiniPlayerController.expandedSize.height, accuracy: 2)
+  }
+
+  func testMenuBarFloatingPanelUsesBorderlessNativeVibrancyShell() throws {
+    _ = NSApplication.shared
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = AppModel(
+      store: LibraryStore(url: directory.appendingPathComponent("library.json")),
+      startServices: false)
+
+    let controller = MenuBarPlayerController()
+    defer { controller.uninstall() }
+
+    let panel = controller.ensurePanel(model: model)
+    XCTAssertTrue(panel.styleMask.contains(.borderless))
+    XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+    XCTAssertFalse(panel.isOpaque)
+    XCTAssertEqual(panel.backgroundColor, .clear)
+    XCTAssertTrue(panel.hasShadow)
+    XCTAssertEqual(panel.frame.size.width, MenuBarPlayerView.panelSize.width, accuracy: 1)
+    XCTAssertEqual(panel.frame.size.height, MenuBarPlayerView.panelSize.height, accuracy: 1)
+
+    let effect = try XCTUnwrap(panel.contentView as? NSVisualEffectView)
+    XCTAssertEqual(effect.material, .underWindowBackground)
+    XCTAssertEqual(effect.blendingMode, .behindWindow)
+    let mask = try XCTUnwrap(effect.maskImage, "Continuous rounded mask image must shape the vibrancy surface")
+    XCTAssertEqual(mask.size.width, MenuBarPlayerView.panelSize.width, accuracy: 0.5)
+    XCTAssertEqual(mask.size.height, MenuBarPlayerView.panelSize.height, accuracy: 0.5)
+
+    let hosting = try XCTUnwrap(effect.subviews.first { $0.className.contains("NSHostingView") })
+    XCTAssertTrue(hosting.translatesAutoresizingMaskIntoConstraints)
+
+    panel.updateConstraintsIfNeeded()
+    panel.layoutIfNeeded()
+    XCTAssertEqual(panel.frame.size.width, MenuBarPlayerView.panelSize.width, accuracy: 1)
+    XCTAssertEqual(panel.frame.size.height, MenuBarPlayerView.panelSize.height, accuracy: 1)
   }
 
   func testVisualCaptureMiniAndMenuBarIfRequested() async throws {
@@ -159,22 +198,12 @@ import XCTest
       controller.resizeWindow(expanded: true, animated: false)
       try await captureWindow(panel, name: "mini-expanded-\(suffix)")
 
-      // 3. Menu Bar Popover Surface Preview (native vibrancy backdrop)
-      let popoverHost = NSHostingView(
-        rootView: MenuBarPlayerView(onOpenMini: { _ in }, onOpenMain: {}, onQuit: {})
-          .environmentObject(model)
-          .tint(MusicAccent.color)
-          .background(
-            VisualEffectBackdrop(material: .popover, blendingMode: .behindWindow)
-          )
-      )
-      let popWin = NSWindow(
-        contentRect: NSRect(x: -5000, y: -5000, width: 316, height: 282),
-        styleMask: [.borderless], backing: .buffered, defer: false)
-      popWin.isReleasedWhenClosed = false
+      // 3. Menu Bar Floating Panel Preview (real borderless native vibrancy shell)
+      let menuBarController = MenuBarPlayerController()
+      let popWin = menuBarController.ensurePanel(model: model)
       popWin.appearance = NSAppearance(named: appearance)
-      popWin.contentView = popoverHost
-      defer { popWin.close() }
+      popWin.setFrameOrigin(NSPoint(x: -5000, y: -5000))
+      defer { menuBarController.uninstall() }
       try await captureWindow(popWin, name: "menubar-popover-\(suffix)")
     }
 
