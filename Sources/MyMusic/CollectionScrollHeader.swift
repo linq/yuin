@@ -7,6 +7,8 @@ struct CollectionScrollHeader: NSViewRepresentable {
   let content: AnyView
   let active: Bool
   let scope: NativeScrollScope
+  var showsColumns = true
+  var headerHeightChanged: (CGFloat) -> Void = { _ in }
   var collapsed: (Bool) -> Void = { _ in }
 
   func makeNSView(context: Context) -> Anchor { Anchor() }
@@ -15,7 +17,10 @@ struct CollectionScrollHeader: NSViewRepresentable {
     view.content = content
     view.contentDirty = true
     view.active = active
+    view.showsColumns = showsColumns
+    view.onHeaderHeightChange = headerHeightChanged
     view.onCollapse = collapsed
+    view.syncColumnVisibility()
     view.schedule()
   }
   static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.detach() }
@@ -25,6 +30,8 @@ struct CollectionScrollHeader: NSViewRepresentable {
     var content = AnyView(EmptyView())
     var contentDirty = true
     var active = true
+    var showsColumns = true
+    var onHeaderHeightChange: (CGFloat) -> Void = { _ in }
     var onCollapse: (Bool) -> Void = { _ in }
     private weak var scroll: NSScrollView?
     private weak var table: NSTableView?
@@ -36,17 +43,30 @@ struct CollectionScrollHeader: NSViewRepresentable {
     private var observer: NSObjectProtocol?
     private var headerObserver: NSKeyValueObservation?
     private var scheduled = false
+    private var configuring = false
     private var inset: CGFloat = 0
+    private var reportedHeaderHeight: CGFloat = 0
     private var lastCollapsed: Bool?
     private let columnHeight: CGFloat = 24
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
-      if window == nil { detach() } else { schedule() }
+      if window == nil {
+        detach()
+      } else {
+        configure()
+        schedule()
+      }
     }
     override func layout() {
       super.layout()
+      if table == nil || inset == 0 {
+        configure()
+      }
       schedule()
+    }
+    func syncColumnVisibility() {
+      columns?.isHidden = !showsColumns
     }
     func schedule() {
       guard !scheduled else { return }
@@ -58,7 +78,9 @@ struct CollectionScrollHeader: NSViewRepresentable {
       }
     }
     private func configure() {
-      guard window != nil else { return }
+      guard window != nil, !configuring else { return }
+      configuring = true
+      defer { configuring = false }
       if table == nil, let scroll = scope?.resolve(table: true),
         let table = scroll.documentView as? NSTableView
       {
@@ -68,7 +90,9 @@ struct CollectionScrollHeader: NSViewRepresentable {
       // SwiftUI may recreate the ordinary column header after a data update.
       // Its replacement below scrolls after the artwork, then pins to the viewport.
       if table.headerView != nil { table.headerView = nil }
-      let width = max(1, scroll.contentView.bounds.width)
+      columns.isHidden = !showsColumns
+      let width = scroll.contentView.bounds.width
+      guard width > 1 else { return }
       if contentDirty || abs(hosting.frame.width - width) > 0.5 {
         hosting.rootView = AnyView(
           content.frame(width: width).fixedSize(horizontal: false, vertical: true))
@@ -76,6 +100,14 @@ struct CollectionScrollHeader: NSViewRepresentable {
         contentDirty = false
       }
       let height = ceil(hosting.fittingSize.height)
+      guard height > 0 else { return }
+      if abs(height - reportedHeaderHeight) > 0.5 {
+        reportedHeaderHeight = height
+        DispatchQueue.main.async { [weak self] in
+          guard let self, abs(self.reportedHeaderHeight - height) < 0.5 else { return }
+          self.onHeaderHeightChange(height)
+        }
+      }
       let nextInset = height + columnHeight
       let oldOrigin = scroll.contentView.bounds.origin
       let firstLayout = inset == 0
@@ -102,6 +134,10 @@ struct CollectionScrollHeader: NSViewRepresentable {
       originalInsets = scroll.contentView.contentInsets
       originalAutomaticInsets = scroll.contentView.automaticallyAdjustsContentInsets
       scroll.contentView.automaticallyAdjustsContentInsets = false
+      // Reserve the pinned supplementary column header height so keyboard
+      // scrollRowToVisible lands below the header rather than underneath it.
+      scroll.contentView.contentInsets = NSEdgeInsets(
+        top: columnHeight, left: 0, bottom: 0, right: 0)
       table.headerView = nil
       // Selection updates also reinstall SwiftUI's native header. Remove it in
       // the same update, before NSScrollView can tile around it for one frame.
@@ -112,6 +148,7 @@ struct CollectionScrollHeader: NSViewRepresentable {
       self.hosting = hosting
       scroll.contentView.addSubview(hosting, positioned: .above, relativeTo: table)
       let columns = TrackTableAppearance.supplementaryHeader(for: table)
+      columns.isHidden = !showsColumns
       self.columns = columns
       scroll.contentView.addSubview(columns, positioned: .above, relativeTo: hosting)
       scroll.contentView.postsBoundsChangedNotifications = true
@@ -148,6 +185,7 @@ struct CollectionScrollHeader: NSViewRepresentable {
       table = nil
       scroll = nil
       inset = 0
+      reportedHeaderHeight = 0
       lastCollapsed = nil
     }
     deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }

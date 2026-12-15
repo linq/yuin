@@ -90,6 +90,7 @@ struct TrackTableAppearance: NSViewRepresentable {
     var density = TrackListDensity.standard
     private weak var table: NSTableView?
     private var scheduled = false
+    private var configuring = false
     private var lastWidth: CGFloat = 0
     private var selectionObserver: NSObjectProtocol?
     private var rowHeightObserver: NSKeyValueObservation?
@@ -100,10 +101,16 @@ struct TrackTableAppearance: NSViewRepresentable {
     private var hiddenColumnIDs: Set<ObjectIdentifier> = []
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
-      DispatchQueue.main.async { [weak self] in self?.configure() }
+      if window != nil {
+        configure(recordWidth: false)
+        scheduleConfiguration()
+      }
     }
     override func layout() {
       super.layout()
+      if window != nil && (table == nil || lastWidth == 0) {
+        configure(recordWidth: false)
+      }
       scheduleConfiguration()
     }
     private func scheduleConfiguration() {
@@ -112,10 +119,13 @@ struct TrackTableAppearance: NSViewRepresentable {
       scheduled = true
       DispatchQueue.main.async { [weak self] in
         self?.scheduled = false
-        self?.configure()
+        self?.configure(recordWidth: true)
       }
     }
-    private func configure() {
+    private func configure(recordWidth: Bool = true) {
+      guard !configuring else { return }
+      configuring = true
+      defer { configuring = false }
       if table == nil {
         func find(_ view: NSView) -> NSTableView? {
           if let table = view as? NSTableView,
@@ -179,7 +189,10 @@ struct TrackTableAppearance: NSViewRepresentable {
         scroll.contentView.postsFrameChangedNotifications = true
         viewportObserver = NotificationCenter.default.addObserver(
           forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: .main
-        ) { [weak self] _ in self?.scheduleConfiguration() }
+        ) { [weak self] _ in
+          self?.configure(recordWidth: true)
+          self?.scheduleConfiguration()
+        }
       }
       applyDensity(to: table)
       TrackTableAppearance.updateSelection(in: table)
@@ -202,12 +215,12 @@ struct TrackTableAppearance: NSViewRepresentable {
       let album = table.tableColumns.first { $0.title == L10n.text("专辑") }
       let duration = table.tableColumns.first { $0.title == L10n.text("时长") }
       applyColumnVisibility(in: table, width: width)
-      if abs(width - lastWidth) < 1, album?.isHidden == (width < 700),
+      if recordWidth, abs(width - lastWidth) < 1, album?.isHidden == (width < 700),
         duration?.isHidden == (width < 400)
       {
         return
       }
-      lastWidth = width
+      if recordWidth { lastWidth = width }
       let showAlbum = width >= 700
       // Measure the native table's actual column padding instead of guessing
       // scrollbar/column insets, especially when album or duration is hidden.

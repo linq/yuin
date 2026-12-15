@@ -13,8 +13,11 @@ struct TracksView: View {
   var loadMore: (() -> Void)? = nil
   var remove: (([Track]) -> Void)? = nil
   var scrollHeader: AnyView? = nil
+  var estimatedHeaderHeight: CGFloat = 0
+  var emptyContent: AnyView? = nil
   var headerCollapsed: (Bool) -> Void = { _ in }
   @State private var scrollScope = NativeScrollScope()
+  @State private var measuredHeaderHeight: CGFloat = 0
   @State private var selection = Set<String>()
   @State private var downloadTracks: [Track] = []
   @State private var showDownload = false
@@ -123,7 +126,9 @@ struct TracksView: View {
             content: AnyView(
               scrollHeader.padding(.bottom, 8).environment(\.locale, locale).environmentObject(
                 model)
-            ), active: isActive, scope: scrollScope, collapsed: headerCollapsed)
+            ), active: isActive, scope: scrollScope, showsColumns: !tracks.isEmpty,
+            headerHeightChanged: { measuredHeaderHeight = $0 },
+            collapsed: headerCollapsed)
         }
       }
       .background(
@@ -134,8 +139,20 @@ struct TracksView: View {
       )
       .accessibilityHidden(!isActive)
       .font(.system(size: 12)).controlSize(.small)
-      .overlay {
-        if displayedTracks.isEmpty { Text(L10n.text("没有匹配的歌曲")).foregroundStyle(.secondary) }
+      .overlay(alignment: .top) {
+        if displayedTracks.isEmpty {
+          Group {
+            if tracks.isEmpty, let emptyContent {
+              emptyContent
+            } else {
+              Text(L10n.text("没有匹配的歌曲"))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .padding(.top, scrollHeader == nil ? 0 : (measuredHeaderHeight > 0 ? measuredHeaderHeight : estimatedHeaderHeight))
+        }
       }
       .contextMenu(forSelectionType: String.self) { ids in
         let songs = selected(ids)
@@ -170,7 +187,7 @@ struct TracksView: View {
       }
     }
     .toolbar {
-      if isActive {
+      if isActive && !tracks.isEmpty {
         ToolbarItem(id: "song-table-options", placement: .primaryAction) { optionsMenu }
         ToolbarItem(id: "song-table-find", placement: .primaryAction) {
           if searchContext == .results || availableWidth < 500 {

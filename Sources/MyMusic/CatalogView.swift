@@ -68,6 +68,7 @@ struct CatalogView: View {
     self.initialCollection = initialCollection
     self.navigateCollection = navigateCollection
     _collection = State(initialValue: initialCollection)
+    _busy = State(initialValue: initialCollection != nil)
   }
   private var showingTracks: Bool { kind == .search || collection != nil }
   private var page: Int { showingTracks ? trackPage : browsePage }
@@ -86,14 +87,9 @@ struct CatalogView: View {
         }
         if showingTracks {
           VStack(alignment: .leading, spacing: 12) {
-            if let collection, tracks.isEmpty {
-              collectionHeader(
-                collection, artworkSize: min(180, max(120, geometry.size.height * 0.38)))
-            }
-            if let error, tracks.isEmpty { errorView(error) }
+            if let error, collection == nil, tracks.isEmpty { errorView(error) }
             trackResults(artworkSize: min(180, max(120, geometry.size.height * 0.38)))
           }
-          .padding(.top, collection != nil && tracks.isEmpty ? 24 : 0)
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: geometry.size.width, initial: true) { _, width in
@@ -366,6 +362,7 @@ struct CatalogView: View {
                 .background(Color.white.opacity(0.14), in: Capsule())
             }
           }
+          .frame(minHeight: 22)
           HStack(spacing: 10) {
             Button {
               fullCollection(item, action: .play)
@@ -417,7 +414,26 @@ struct CatalogView: View {
   }
 
   @ViewBuilder private func trackResults(artworkSize: CGFloat) -> some View {
-    if tracks.isEmpty {
+    if let collection {
+      // Keep the native table and its scroll header mounted while tracks load so
+      // the hero card and table viewport never jump when songs arrive.
+      TracksView(
+        tracks: tracks, ranked: collection.isChart,
+        searchContext: collection.isChart ? .chart : .playlist,
+        loadMore: tracks.count < total && !busy && trackError == nil
+          ? { load(reset: false) } : nil,
+        scrollHeader: AnyView(
+          collectionHeader(collection, artworkSize: artworkSize, inset: 8).padding(.top, 24)),
+        estimatedHeaderHeight: min(artworkSize, 168) + 80,
+        emptyContent: AnyView(collectionEmptyContent),
+        headerCollapsed: { detailHeaderCollapsed = $0 }
+      )
+      .id(collectionKey(collection))
+      .padding(.horizontal, 24)
+      if !tracks.isEmpty {
+        trackFooter
+      }
+    } else if tracks.isEmpty {
       if busy {
         ProgressView(L10n.text("正在获取歌曲…")).frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if error == nil {
@@ -434,36 +450,54 @@ struct CatalogView: View {
       }
     } else {
       TracksView(
-        tracks: tracks, ranked: collection?.isChart == true,
-        searchContext: collection == nil
-          ? .results : collection?.isChart == true ? .chart : .playlist,
+        tracks: tracks, ranked: false,
+        searchContext: .results,
         loadMore: tracks.count < total && !busy && trackError == nil
-          ? { load(reset: false) } : nil,
-        scrollHeader: collection.map {
-          AnyView(collectionHeader($0, artworkSize: artworkSize, inset: 8).padding(.top, 24))
-        }, headerCollapsed: { detailHeaderCollapsed = $0 }
+          ? { load(reset: false) } : nil
       )
       .padding(.horizontal, 24)
-      HStack {
-        Text(L10n.text("已显示 \(tracks.count) / \(max(total, tracks.count)) 首"))
-          .font(.caption).foregroundStyle(.secondary)
-        Spacer()
-        if let trackError {
-          Text(trackError).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(trackError)
-          Button(L10n.text("重试")) { load(reset: false) }.disabled(busy)
-        } else if tracks.count < total {
-          if busy {
-            ProgressView().controlSize(.mini)
-            Text(L10n.text("正在载入…")).font(.caption).foregroundStyle(.secondary)
-          } else {
-            Text(L10n.text("滚动到底部自动载入")).font(.caption).foregroundStyle(.secondary)
-          }
-        }
-      }.frame(height: 22).padding(.horizontal, 32).padding(.bottom, 10)
+      trackFooter
     }
   }
 
-  private func errorView(_ message: String) -> some View {
+  @ViewBuilder private var collectionEmptyContent: some View {
+    if let error {
+      VStack(spacing: 0) {
+        errorView(error, horizontalPadding: 8)
+        Spacer()
+      }
+    } else if busy {
+      ProgressView(L10n.text("正在获取歌曲…")).frame(maxWidth: .infinity, maxHeight: .infinity)
+    } else {
+      ContentUnavailableView(
+        L10n.text("没有找到歌曲"),
+        systemImage: "magnifyingglass",
+        description: Text(L10n.text("试试其他关键词或平台。"))
+      )
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  private var trackFooter: some View {
+    HStack {
+      Text(L10n.text("已显示 \(tracks.count) / \(max(total, tracks.count)) 首"))
+        .font(.caption).foregroundStyle(.secondary)
+      Spacer()
+      if let trackError {
+        Text(trackError).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(trackError)
+        Button(L10n.text("重试")) { load(reset: false) }.disabled(busy)
+      } else if tracks.count < total {
+        if busy {
+          ProgressView().controlSize(.mini)
+          Text(L10n.text("正在载入…")).font(.caption).foregroundStyle(.secondary)
+        } else {
+          Text(L10n.text("滚动到底部自动载入")).font(.caption).foregroundStyle(.secondary)
+        }
+      }
+    }.frame(height: 22).padding(.horizontal, 32).padding(.bottom, 10)
+  }
+
+  private func errorView(_ message: String, horizontalPadding: CGFloat = 32) -> some View {
     let palette = LunarPalette.of(colorScheme)
     return VStack(spacing: 10) {
       Label(L10n.text("暂时无法载入"), systemImage: "wifi.exclamationmark")
@@ -486,7 +520,7 @@ struct CatalogView: View {
       RoundedRectangle(cornerRadius: 14, style: .continuous)
         .strokeBorder(palette.coral.opacity(0.28), lineWidth: 1)
     )
-    .padding(.horizontal, 32)
+    .padding(.horizontal, horizontalPadding)
   }
 
   private func open(_ item: MusicCollection) {

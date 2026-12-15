@@ -191,4 +191,178 @@ import XCTest
     XCTAssertFalse(collapsed)
     XCTAssertLessThan(columns.frame.minY, 0)
   }
+
+  private final class GatedCatalogProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var gate: DispatchSemaphore?
+    nonisolated(unsafe) static var payload = Data()
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+      let request = self.request
+      let client = self.client
+      DispatchQueue.global().async { [self] in
+        Self.gate?.wait()
+        let response = HTTPURLResponse(
+          url: request.url!, statusCode: 200, httpVersion: nil,
+          headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.payload)
+        client?.urlProtocolDidFinishLoading(self)
+      }
+    }
+    override func stopLoading() {}
+  }
+
+  func testOpeningPlaylistDoesNotJumpWhenTracksFinishLoading() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let songs = (0..<40).map {
+      #"{"id":"\#($0)","name":"Song \#($0)","artist":"Artist","album":"Album","duration":"200"}"#
+    }.joined(separator: ",")
+    GatedCatalogProtocol.payload = Data(#"{"total":40,"musiclist":[\#(songs)]}"#.utf8)
+    let gate = DispatchSemaphore(value: 0)
+    GatedCatalogProtocol.gate = gate
+    defer { GatedCatalogProtocol.gate = nil }
+
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [GatedCatalogProtocol.self]
+    let catalog = MusicCatalog(session: URLSession(configuration: config))
+    let model = AppModel(
+      store: LibraryStore(url: directory.appendingPathComponent("library.json")),
+      startServices: false, catalog: catalog)
+    let collection = MusicCollection(
+      id: "pl-1", title: "Night Drive Playlist", subtitle: "Curator", platform: .kw)
+    let root = NSHostingView(
+      rootView: CatalogView(kind: .playlists, initialCollection: collection)
+        .frame(width: 820, height: 560)
+        .environmentObject(model))
+    let window = window(root, width: 820, height: 560)
+    defer { window.close() }
+
+    func findTable(_ node: NSView) -> NSTableView? {
+      if let table = node as? NSTableView { return table }
+      return node.subviews.lazy.compactMap(findTable).first
+    }
+    func findHeaderHost(in scroll: NSScrollView) -> NSView? {
+      scroll.contentView.subviews.first {
+        $0 !== scroll.documentView && !($0 is NSTableHeaderView) && !($0 is NSScroller)
+          && $0.className.contains("NSHostingView")
+      }
+    }
+    func findPopUpButton(in node: NSView) -> NSView? {
+      if node is NSPopUpButton { return node }
+      return node.subviews.lazy.compactMap(findPopUpButton).first
+    }
+
+    // Even on the very first layout pass before async turns run, the scroll header
+    // must be attached and positioned with no native header or top inset flash.
+    root.layoutSubtreeIfNeeded()
+    let initialTable = try XCTUnwrap(findTable(root), "Table should mount immediately for open playlist")
+    let initialScroll = try XCTUnwrap(initialTable.enclosingScrollView)
+    let initialClip = try XCTUnwrap(initialScroll.contentView as? MusicTableClipView)
+    XCTAssertGreaterThan(initialClip.headerHeight, 200)
+    XCTAssertEqual(initialClip.bounds.origin.y, -initialClip.headerHeight, accuracy: 0.5)
+    XCTAssertEqual(initialClip.contentInsets.top, 24, accuracy: 0.5)
+    XCTAssertNil(initialTable.headerView, "Native table header must never flash on open")
+
+    try await settle(root)
+
+    let tableBefore = try XCTUnwrap(findTable(root))
+    let scrollBefore = try XCTUnwrap(tableBefore.enclosingScrollView)
+    let headerHostBefore = try XCTUnwrap(
+      findHeaderHost(in: scrollBefore), "Scroll header should mount immediately while loading")
+    let heroButtonBefore = try XCTUnwrap(
+      findPopUpButton(in: headerHostBefore), "Hero header controls should be visible while loading")
+    let loadingHeroRect = heroButtonBefore.convert(heroButtonBefore.bounds, to: root)
+    let loadingOriginY = scrollBefore.contentView.bounds.origin.y
+    let columnsBefore = try XCTUnwrap(
+      scrollBefore.contentView.subviews.compactMap { $0 as? NSTableHeaderView }.first)
+    XCTAssertTrue(columnsBefore.isHidden, "Column headers should stay hidden while loading")
+    XCTAssertNil(tableBefore.headerView, "Native table header must stay hidden while loading")
+    XCTAssertEqual(scrollBefore.contentView.contentInsets.top, 24, accuracy: 0.5)
+    let heroHitPoint = heroButtonBefore.convert(
+      NSPoint(x: heroButtonBefore.bounds.midX, y: heroButtonBefore.bounds.midY), to: root.superview)
+    let hitTarget = try XCTUnwrap(root.hitTest(heroHitPoint))
+    XCTAssertTrue(
+      hitTarget.isDescendant(of: scrollBefore),
+      "Loading overlay must not intercept events over the hero card: \(type(of: hitTarget))")
+
+    // Release the playlist tracks response and inspect every immediate layout turn.
+    gate.signal()
+    var sawMissingHeader = false
+    var sawUnpositionedTable = false
+    var sawNativeHeader = false
+    var sawHeaderHostRecreated = false
+    var maxOriginDelta: CGFloat = 0
+    var maxHeroDeltaX: CGFloat = 0
+    var maxHeroDeltaY: CGFloat = 0
+    var firstRowButtonMinX: CGFloat?
+    var maxRowDeltaX: CGFloat = 0
+    var loaded = false
+    for _ in 0..<40 {
+      root.layoutSubtreeIfNeeded()
+      guard let table = findTable(root), let scroll = table.enclosingScrollView else {
+        sawMissingHeader = true
+        try await Task.sleep(for: .milliseconds(5))
+        continue
+      }
+      let clip = scroll.contentView
+      let originY = clip.bounds.origin.y
+      maxOriginDelta = max(maxOriginDelta, abs(originY - loadingOriginY))
+      let headerHeight = (clip as? MusicTableClipView)?.headerHeight ?? 0
+      if let host = findHeaderHost(in: scroll), let heroButton = findPopUpButton(in: host) {
+        if host !== headerHostBefore { sawHeaderHostRecreated = true }
+        let heroRect = heroButton.convert(heroButton.bounds, to: root)
+        maxHeroDeltaX = max(maxHeroDeltaX, abs(heroRect.minX - loadingHeroRect.minX))
+        maxHeroDeltaY = max(maxHeroDeltaY, abs(heroRect.minY - loadingHeroRect.minY))
+      } else {
+        sawMissingHeader = true
+      }
+      if table.numberOfRows > 0 {
+        loaded = true
+        if headerHeight < 100 || originY > -100 {
+          sawUnpositionedTable = true
+        }
+        if let rowButton = findPopUpButton(in: table) {
+          let rowX = rowButton.convert(rowButton.bounds, to: root).minX
+          if let first = firstRowButtonMinX {
+            maxRowDeltaX = max(maxRowDeltaX, abs(rowX - first))
+          } else {
+            firstRowButtonMinX = rowX
+          }
+        }
+      }
+      if table.headerView != nil {
+        sawNativeHeader = true
+      }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+
+    XCTAssertTrue(loaded, "Tracks should finish loading")
+    XCTAssertFalse(columnsBefore.isHidden, "Column headers should show once tracks load")
+    XCTAssertFalse(sawMissingHeader, "Header must never vanish while transitioning to loaded tracks")
+    XCTAssertFalse(
+      sawHeaderHostRecreated,
+      "Scroll header hosting view must stay mounted so artwork and layout do not flash")
+    XCTAssertFalse(
+      sawUnpositionedTable,
+      "Loaded tracks must never render at the top before CollectionScrollHeader positions them")
+    XCTAssertFalse(sawNativeHeader, "Native table header must never flash when tracks finish loading")
+    XCTAssertLessThanOrEqual(
+      maxOriginDelta, 0.5,
+      "Scroll origin jumped by \(maxOriginDelta)pt when tracks finished loading")
+    XCTAssertLessThanOrEqual(
+      maxHeroDeltaX, 0.5,
+      "Header horizontal position jumped by \(maxHeroDeltaX)pt when tracks finished loading")
+    XCTAssertLessThanOrEqual(
+      maxHeroDeltaY, 0.5,
+      "Header vertical position jumped by \(maxHeroDeltaY)pt when tracks finished loading")
+    XCTAssertLessThanOrEqual(
+      maxRowDeltaX, 1,
+      "Loaded table columns jumped horizontally by \(maxRowDeltaX)pt after rows appeared")
+    let loadedHit = try XCTUnwrap(root.hitTest(heroHitPoint))
+    XCTAssertTrue(
+      loadedHit === headerHostBefore || loadedHit.isDescendant(of: headerHostBefore),
+      "Hero card controls must remain interactive after tracks load: \(type(of: loadedHit))")
+  }
 }
