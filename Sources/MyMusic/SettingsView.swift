@@ -78,8 +78,8 @@ struct SettingsView: View {
         let version =
           Bundle.main.bundleIdentifier == "local.mymusic.mac"
           ? (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-            ?? "0.2.1")
-          : "0.2.1"
+            ?? "0.2.2")
+          : "0.2.2"
         Text(L10n.text("余音") + "  " + L10n.text("\(version) · 开发版"))
           .font(LunarTypography.subtitle(11.5))
           .foregroundStyle(palette.textTertiary)

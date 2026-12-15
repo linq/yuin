@@ -66,7 +66,7 @@ struct LunarWordmark: View {
     {
       return "v" + raw
     }
-    return "v0.2.1"
+    return "v0.2.2"
   }()
   var size: CGFloat = 17
   var alignment: HorizontalAlignment = .center

@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 A native macOS music player styled with the Lunar design system, built with SwiftUI, AppKit, and AVPlayer. Yuin supports music search, playlists, charts, downloads, synchronized lyrics, a floating mini player, a menu bar popover, and custom LX-compatible JavaScript music sources.
 
-Yuin is currently a **0.2.1 development release**. Public catalog APIs for five platforms have been checked against live services. A user-provided Hei Music source, v2.2.1-fix, has passed sample checks for local and online import, initialization, playback across all five platforms, downloads, and offline playback. Successful quality requests do not certify the actual bitrate or bit depth of the audio. See the [validation record](docs/STATUS.md) for details.
+Yuin is currently a **0.2.2 development release**. Public catalog APIs for five platforms have been checked against live services. A user-provided Hei Music source, v2.2.1-fix, has passed sample checks for local and online import, initialization, playback across all five platforms, downloads, and offline playback. Successful quality requests do not certify the actual bitrate or bit depth of the audio. See the [validation record](docs/STATUS.md) for details.
 
 ## Download and run
 
@@ -34,11 +34,11 @@ Song tables have a toolbar for finding loaded songs, sorting, and selecting Stan
 - Update and commit the root `VERSION` file before pushing a matching version tag. Only the release job receives `contents: write`; no personal access token is required.
 
 ```bash
-./scripts/package-release.sh 0.2.1
+./scripts/package-release.sh 0.2.2
 
-# After updating VERSION to 0.2.2 and committing and pushing that change:
-git tag v0.2.2
-git push origin v0.2.2
+# After updating VERSION to 0.2.3 and committing and pushing that change:
+git tag v0.2.3
+git push origin v0.2.3
 ```
 
 See the [release guide](docs/RELEASING.md) for details. Supporting project documentation is currently in Chinese, except for the third-party notices.
