@@ -69,14 +69,33 @@ import XCTest
     XCTAssertEqual(panel.titlebarSeparatorStyle, .none)
     XCTAssertTrue(panel.isMovableByWindowBackground)
 
+    // Verify NSHostingView is decoupled from direct window sizing extrema to prevent
+    // re-entrant `_postWindowNeedsUpdateConstraints` crashes during display cycles.
+    let container = try XCTUnwrap(panel.contentView)
+    XCTAssertTrue(type(of: container) == NSView.self)
+    let hosting = try XCTUnwrap(container.subviews.first { $0.className.contains("NSHostingView") })
+    XCTAssertTrue(hosting.translatesAutoresizingMaskIntoConstraints)
+
     controller.alwaysOnTop = true
     XCTAssertEqual(panel.level, .floating)
     controller.alwaysOnTop = false
     XCTAssertEqual(panel.level, .normal)
 
     controller.drawer = .none
+    controller.resizeWindow(expanded: false, animated: false)
+    panel.updateConstraintsIfNeeded()
+    panel.layoutIfNeeded()
     XCTAssertEqual(panel.frame.size.height, MiniPlayerController.compactSize.height, accuracy: 2)
+
     controller.drawer = .queue
+    controller.resizeWindow(expanded: true, animated: false)
+    panel.updateConstraintsIfNeeded()
+    panel.layoutIfNeeded()
+    XCTAssertEqual(panel.frame.size.height, MiniPlayerController.expandedSize.height, accuracy: 2)
+
+    controller.drawer = .lyrics
+    panel.updateConstraintsIfNeeded()
+    panel.layoutIfNeeded()
     XCTAssertEqual(panel.frame.size.height, MiniPlayerController.expandedSize.height, accuracy: 2)
   }
 
@@ -130,12 +149,14 @@ import XCTest
       // 1. Mini Player Compact
       controller.drawer = .none
       let panel = controller.ensurePanel(model: model)
+      controller.resizeWindow(expanded: false, animated: false)
       panel.appearance = NSAppearance(named: appearance)
       panel.setFrameOrigin(NSPoint(x: -5000, y: -5000))
       try await captureWindow(panel, name: "mini-compact-\(suffix)")
 
       // 2. Mini Player Expanded (Queue Drawer)
       controller.drawer = .queue
+      controller.resizeWindow(expanded: true, animated: false)
       try await captureWindow(panel, name: "mini-expanded-\(suffix)")
 
       // 3. Menu Bar Popover Surface Preview (native vibrancy backdrop)

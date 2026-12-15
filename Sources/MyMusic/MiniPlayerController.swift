@@ -24,14 +24,19 @@ enum MiniPlayerDrawer: Equatable {
   }
   @Published var drawer: MiniPlayerDrawer = .none {
     didSet {
-      guard oldValue != drawer else { return }
-      resizeWindow(expanded: drawer != .none, animated: true)
+      guard oldValue != drawer, !suppressDrawerResize else { return }
+      let expanded = drawer != .none
+      // Defer outside SwiftUI's observation pass and avoid blocking setFrame(animate: true).
+      DispatchQueue.main.async { [weak self] in
+        self?.resizeWindow(expanded: expanded, animated: true)
+      }
     }
   }
 
   private(set) var panel: NSPanel?
   private weak var boundModel: AppModel?
   private var openMainWindowAction: (() -> Void)?
+  private var suppressDrawerResize = false
 
   private override init() {
     if UserDefaults.standard.object(forKey: Self.alwaysOnTopKey) == nil {
@@ -55,8 +60,10 @@ enum MiniPlayerDrawer: Equatable {
   }
 
   func show(model: AppModel, drawer initialDrawer: MiniPlayerDrawer? = nil) {
-    if let initialDrawer {
+    if let initialDrawer, drawer != initialDrawer {
+      suppressDrawerResize = true
       drawer = initialDrawer
+      suppressDrawerResize = false
     }
     let window = ensurePanel(model: model)
     applyWindowLevel()
@@ -89,18 +96,16 @@ enum MiniPlayerDrawer: Equatable {
   }
 
   func ensurePanel(model: AppModel) -> NSPanel {
+    let size = drawer == .none ? Self.compactSize : Self.expandedSize
     if let panel {
       if boundModel !== model {
         boundModel = model
-        let hosting = NSHostingView(rootView: MiniPlayerRootView(controller: self).environmentObject(model))
-        if #available(macOS 13.0, *) { hosting.safeAreaRegions = [] }
-        panel.contentView = hosting
+        panel.contentView = makeHostedContentView(model: model, size: panel.contentLayoutRect.size)
       }
       return panel
     }
     boundModel = model
 
-    let size = drawer == .none ? Self.compactSize : Self.expandedSize
     let panel = NSPanel(
       contentRect: NSRect(origin: .zero, size: size),
       styleMask: [.titled, .closable, .fullSizeContentView],
@@ -119,14 +124,11 @@ enum MiniPlayerDrawer: Equatable {
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
     panel.standardWindowButton(.zoomButton)?.isHidden = true
+    panel.contentMinSize = size
+    panel.contentMaxSize = size
     panel.delegate = self
 
-    let root = MiniPlayerRootView(controller: self).environmentObject(model)
-    let hosting = NSHostingView(rootView: root)
-    if #available(macOS 13.0, *) {
-      hosting.safeAreaRegions = []
-    }
-    panel.contentView = hosting
+    panel.contentView = makeHostedContentView(model: model, size: size)
 
     // Place cleanly in the top-right quadrant of the main screen on first appearance
     if let screen = NSScreen.main?.visibleFrame {
@@ -144,18 +146,50 @@ enum MiniPlayerDrawer: Equatable {
     return panel
   }
 
+  /// Wrap NSHostingView in a plain NSView container with `sizingOptions = []` so SwiftUI
+  /// never recomputes window size extrema inside AppKit's `updateConstraintsIfNeeded` pass
+  /// (which can trigger re-entrant `_postWindowNeedsUpdateConstraints` crashes on HiDPI displays).
+  private func makeHostedContentView(model: AppModel, size: NSSize) -> NSView {
+    let container = NSView(frame: NSRect(origin: .zero, size: size))
+    container.autoresizingMask = [.width, .height]
+
+    let root = MiniPlayerRootView(controller: self).environmentObject(model)
+    let hosting = NSHostingView(rootView: root)
+    hosting.sizingOptions = []
+    hosting.safeAreaRegions = []
+    hosting.translatesAutoresizingMaskIntoConstraints = true
+    hosting.frame = container.bounds
+    hosting.autoresizingMask = [.width, .height]
+
+    container.addSubview(hosting)
+    return container
+  }
+
   private func applyWindowLevel() {
     panel?.level = alwaysOnTop ? .floating : .normal
   }
 
-  private func resizeWindow(expanded: Bool, animated: Bool) {
+  func resizeWindow(expanded: Bool, animated: Bool) {
     guard let panel else { return }
     let targetSize = expanded ? Self.expandedSize : Self.compactSize
+    guard abs(panel.frame.size.width - targetSize.width) > 0.5
+      || abs(panel.frame.size.height - targetSize.height) > 0.5
+    else { return }
     var frame = panel.frame
     let deltaH = targetSize.height - frame.height
     frame.origin.y -= deltaH
     frame.size = targetSize
-    panel.setFrame(frame, display: true, animate: animated)
+    panel.contentMinSize = targetSize
+    panel.contentMaxSize = targetSize
+    if animated {
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = 0.22
+        context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        panel.animator().setFrame(frame, display: true)
+      }
+    } else {
+      panel.setFrame(frame, display: true, animate: false)
+    }
   }
 
   nonisolated func windowWillClose(_ notification: Notification) {

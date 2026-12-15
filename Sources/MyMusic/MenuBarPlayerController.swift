@@ -120,6 +120,8 @@ final class MenuBarPlayerController: NSObject, NSPopoverDelegate {
       ).environmentObject(model)
 
       let controller = NSHostingController(rootView: root)
+      controller.sizingOptions = []
+      controller.preferredContentSize = NSSize(width: 316, height: 282)
       self.popover.contentViewController = controller
       self.popover.contentSize = NSSize(width: 316, height: 282)
 
